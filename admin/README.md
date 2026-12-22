@@ -1,0 +1,74 @@
+# Threads Studio – Web quản trị bài đăng
+
+Web quản trị (Next.js 16) đọc dữ liệu crawler đã lưu trong Google Sheets/Drive, cho phép:
+
+- Xem toàn bộ bài đăng kèm ảnh/video (lấy trực tiếp từ Google Drive, không cần công khai file).
+- Lọc theo shop, loại media, trạng thái, danh mục; tìm kiếm; sắp xếp theo điểm AI.
+- **AI (Google Gemini)** xem ảnh + caption để: phân loại danh mục, đặt tên sản phẩm, gắn nhãn, xác định khách hàng mục tiêu,
+  điểm bán hàng, giá, chấm điểm tiềm năng, gợi ý giờ đăng, mẹo tiếp cận người mua và **viết lại caption chuẩn Threads**.
+- Copy caption, tải ảnh/video.
+- **Đăng lên Threads bằng một nút** (Threads API chính thức của Meta): chọn ảnh/video (tối đa 20), sửa caption, chọn chủ đề.
+
+## Dữ liệu
+
+| Sheet | Ai ghi | Nội dung |
+|---|---|---|
+| POSTS, CONFIG, LOGS | crawler | như README gốc |
+| CONTENT | web quản trị | kết quả AI, caption đã sửa, trạng thái đăng bài (1 dòng / POST_ID) |
+| SETTINGS | web quản trị | kết nối Threads (token, username, hạn dùng) |
+
+CONTENT và SETTINGS được tạo tự động lần đầu mở web.
+
+## Biến môi trường
+
+| Biến | Bắt buộc | Mô tả |
+|---|---|---|
+| `ADMIN_PASSWORD` | ✔ | Mật khẩu đăng nhập web (≥ 8 ký tự) |
+| `SESSION_SECRET` | ✔ | Chuỗi ngẫu nhiên ≥ 32 ký tự (ký phiên đăng nhập và link media tạm thời) |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | ✔ | Nội dung JSON key service account (giống crawler) |
+| `GOOGLE_SPREADSHEET_ID` | ✔ | ID Google Sheet |
+| `GOOGLE_OAUTH_CLIENT_ID` / `_SECRET` / `_REFRESH_TOKEN` | ✔ | Quyền Drive (giống crawler, chế độ oauth) |
+| `GEMINI_API_KEY` | AI | Khoá Gemini API |
+| `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL` | | Mặc định `gemini-3.5-flash` / `gemini-3.5-flash-lite` |
+| `THREADS_APP_ID` / `THREADS_APP_SECRET` | Đăng bài | Threads App ID/Secret của ứng dụng Meta |
+| `CRON_SECRET` | | Bảo vệ cron gia hạn token Threads hằng ngày (Vercel Cron) |
+
+## Chạy trên máy
+
+```bash
+cd admin
+npm install
+# tạo .env.local với các biến ở trên (GOOGLE_SERVICE_ACCOUNT_JSON có thể là đường dẫn ../.auth/service-account.json)
+npm run build && npm start   # http://localhost:3000
+```
+
+Đăng bài chỉ hoạt động trên bản deploy công khai (Threads phải tải được ảnh/video từ web).
+
+## Deploy lên Vercel
+
+1. Import repo trên Vercel, **Root Directory = `admin`**.
+2. Thêm các biến môi trường ở trên (Production).
+3. Deploy. `vercel.json` đăng ký cron gia hạn token Threads lúc 03:00 UTC hằng ngày.
+
+## Kết nối Threads API (đăng bài)
+
+1. Vào https://developers.facebook.com/apps → **Create app** → chọn use case **Access the Threads API**.
+2. Trong app: **Use cases → Access the Threads API → Customize**:
+   - **Permissions**: bật `threads_basic`, `threads_content_publish`.
+   - **Settings**: dán *Redirect Callback URL* hiển thị ở trang **Kết nối** của web (dạng `https://<domain>/api/threads/callback`)
+     vào cả 3 ô (Redirect, Uninstall, Delete callback URL). Copy **Threads App ID** và **Threads App Secret**.
+3. **App roles → Roles → Add People → Threads Tester** → nhập username Threads của bạn.
+4. Mở Threads (app/web) → **Settings → Account → Website permissions → Invites** → chấp nhận lời mời.
+5. Đặt `THREADS_APP_ID`, `THREADS_APP_SECRET` trên Vercel → Redeploy.
+6. Mở web → **Kết nối → Kết nối tài khoản Threads** → cho phép.
+
+App ở chế độ Development vẫn đăng được cho tài khoản Threads Tester (chính bạn) – không cần App Review.
+
+## Cách đăng bài hoạt động
+
+1. Web tạo link tạm thời có chữ ký (hết hạn sau 3 giờ) cho từng ảnh/video trên Drive: `/m/<id>/<hạn>/<chữ ký>/image.jpg`.
+2. Gọi Threads API tạo *container* (1 media → IMAGE/VIDEO, nhiều media → CAROUSEL, không media → TEXT).
+3. Trình duyệt hỏi trạng thái mỗi 5 giây; khi Threads xử lý xong (video có thể vài phút) web gọi `threads_publish`
+   và lưu link bài vào sheet CONTENT. Đóng trang giữa chừng không sao: mở lại sẽ tiếp tục.
+
+Giới hạn của Threads: caption ≤ 500 ký tự, tối đa 20 ảnh/video, video ≤ 5 phút / 1 GB, 250 bài / 24 giờ.

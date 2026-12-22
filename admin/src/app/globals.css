@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #f6f3ef;
+  --color-surface: #ffffff;
+  --color-ink: #1f1b16;
+  --color-ink-soft: #5d554b;
+  --color-ink-faint: #9a9085;
+  --color-line: #e8e1d8;
+
+  --color-brand-50: #fdf3ee;
+  --color-brand-100: #fbe3d6;
+  --color-brand-200: #f5c2a8;
+  --color-brand-500: #d9724a;
+  --color-brand-600: #c05a33;
+  --color-brand-700: #9c4526;
+
+  --shadow-card: 0 1px 2px rgb(31 27 22 / 0.04), 0 4px 16px rgb(31 27 22 / 0.06);
+  --shadow-lift: 0 2px 4px rgb(31 27 22 / 0.06), 0 12px 32px rgb(31 27 22 / 0.12);
+}
+
+html {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-brand-100);
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-toast {
+  animation: toast-in 180ms ease-out;
+}

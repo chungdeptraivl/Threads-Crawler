@@ -1,0 +1,105 @@
+// Shared (client-safe) types.
+
+export type MediaKind = 'image' | 'video';
+
+export interface MediaFile {
+  index: number;
+  kind: MediaKind;
+  /** Google Drive file id of the stored copy (null if not stored on Drive yet). */
+  driveId: string | null;
+  /** Original Threads CDN URL (expires after a few days). */
+  sourceUrl: string | null;
+}
+
+export type PublishStatus = '' | 'PROCESSING' | 'PUBLISHED' | 'ERROR';
+
+export interface PostContent {
+  postId: string;
+  category: string;
+  productName: string;
+  tags: string[];
+  targetAudience: string;
+  sellingPoints: string[];
+  price: string;
+  caption: string;
+  topicTag: string;
+  cta: string;
+  bestTime: string;
+  score: number | null;
+  scoreReason: string;
+  tips: string[];
+  aiModel: string;
+  analyzedAt: string;
+  publishStatus: PublishStatus;
+  publishState: string;
+  publishMedia: string[];
+  threadsMediaId: string;
+  threadsPermalink: string;
+  publishedAt: string;
+  publishError: string;
+}
+
+export interface Post {
+  postId: string;
+  pageUsername: string;
+  authorUsername: string;
+  postUrl: string;
+  caption: string;
+  mediaType: string;
+  mediaCount: number;
+  media: MediaFile[];
+  postedAt: string;
+  crawledAt: string;
+  crawlStatus: string;
+  content: PostContent | null;
+}
+
+export interface ThreadsConnection {
+  configured: boolean;
+  connected: boolean;
+  username: string;
+  expiresAt: string;
+}
+
+export const THREADS_TEXT_LIMIT = 500;
+export const THREADS_CAROUSEL_MAX = 20;
+
+/**
+ * Threads counts text in characters, but emoji count as their UTF-8 byte length.
+ * Counting that way keeps us on the safe side of the 500 limit.
+ */
+export function threadsTextLength(text: string): number {
+  let n = 0;
+  for (const ch of text) {
+    n += /\p{Extended_Pictographic}/u.test(ch) ? new TextEncoder().encode(ch).length : 1;
+  }
+  return n;
+}
+
+export function emptyContent(postId: string): PostContent {
+  return {
+    postId,
+    category: '',
+    productName: '',
+    tags: [],
+    targetAudience: '',
+    sellingPoints: [],
+    price: '',
+    caption: '',
+    topicTag: '',
+    cta: '',
+    bestTime: '',
+    score: null,
+    scoreReason: '',
+    tips: [],
+    aiModel: '',
+    analyzedAt: '',
+    publishStatus: '',
+    publishState: '',
+    publishMedia: [],
+    threadsMediaId: '',
+    threadsPermalink: '',
+    publishedAt: '',
+    publishError: '',
+  };
+}

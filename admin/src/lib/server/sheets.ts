@@ -1,0 +1,305 @@
+import 'server-only';
+import { cache } from 'react';
+import { emptyContent, type MediaFile, type Post, type PostContent, type PublishStatus } from '../types';
+import { env } from './env';
+import { fetchJson, sheetsAccessToken } from './google';
+
+/**
+ * Data model in the crawler's spreadsheet:
+ *  - POSTS    (owned by the crawler, read-only here)
+ *  - CONTENT  (owned by this admin: AI analysis, edited caption, publishing state; one row per POST_ID)
+ *  - SETTINGS (key/value: Threads connection)
+ */
+const CONTENT_HEADERS = [
+  'POST_ID',
+  'CATEGORY',
+  'PRODUCT_NAME',
+  'TAGS',
+  'TARGET_AUDIENCE',
+  'SELLING_POINTS',
+  'PRICE',
+  'CAPTION',
+  'TOPIC_TAG',
+  'CTA',
+  'BEST_TIME',
+  'SCORE',
+  'SCORE_REASON',
+  'TIPS',
+  'AI_MODEL',
+  'ANALYZED_AT',
+  'PUBLISH_STATUS',
+  'PUBLISH_STATE',
+  'PUBLISH_MEDIA',
+  'THREADS_MEDIA_ID',
+  'THREADS_PERMALINK',
+  'PUBLISHED_AT',
+  'PUBLISH_ERROR',
+] as const;
+const CONTENT_LAST_COL = 'W';
+const SETTINGS_HEADERS = ['KEY', 'VALUE', 'UPDATED_AT'] as const;
+const CELL_LIMIT = 49_000;
+
+type Row = string[];
+
+function base(): string {
+  return `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(env().spreadsheetId)}`;
+}
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = await sheetsAccessToken();
+  return fetchJson<T>(`${base()}${path}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers },
+  });
+}
+
+const enc = encodeURIComponent;
+
+let ensured: Promise<void> | undefined;
+
+/** Creates the CONTENT and SETTINGS sheets (with headers) the first time the admin runs. */
+function ensureAdminSheets(): Promise<void> {
+  ensured ??= (async () => {
+    const meta = await call<{ sheets: { properties: { title: string } }[] }>('?fields=sheets.properties.title');
+    const titles = new Set(meta.sheets.map((s) => s.properties.title));
+    if (!titles.has('POSTS')) throw new Error('The spreadsheet has no POSTS sheet – run the crawler first.');
+    const wanted: [string, readonly string[]][] = [
+      ['CONTENT', CONTENT_HEADERS],
+      ['SETTINGS', SETTINGS_HEADERS],
+    ];
+    const missing = wanted.filter(([t]) => !titles.has(t));
+    if (missing.length === 0) return;
+    await call(':batchUpdate', {
+      method: 'POST',
+      body: JSON.stringify({
+        requests: missing.map(([title]) => ({
+          addSheet: { properties: { title, gridProperties: { frozenRowCount: 1 } } },
+        })),
+      }),
+    });
+    await call('/values:batchUpdate', {
+      method: 'POST',
+      body: JSON.stringify({
+        valueInputOption: 'RAW',
+        data: missing.map(([title, headers]) => ({ range: `${title}!A1`, values: [headers] })),
+      }),
+    });
+  })().catch((err: unknown) => {
+    ensured = undefined;
+    throw err;
+  });
+  return ensured;
+}
+
+function cell(row: Row, i: number): string {
+  const v = row[i];
+  return v === undefined || v === null ? '' : String(v);
+}
+
+function jsonArray(text: string): string[] {
+  if (!text.trim()) return [];
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function driveIdFromUrl(url: string): string | null {
+  return /\/d\/([A-Za-z0-9_-]{10,})/.exec(url)?.[1] ?? /[?&]id=([A-Za-z0-9_-]{10,})/.exec(url)?.[1] ?? null;
+}
+
+function isVideoUrl(url: string): boolean {
+  try {
+    return /\.(mp4|mov|m4v|webm)$/i.test(new URL(url).pathname);
+  } catch {
+    return /\.(mp4|mov|m4v|webm)(\?|$)/i.test(url);
+  }
+}
+
+export function buildMedia(sourceUrls: string[], driveUrls: string[], mediaType: string): MediaFile[] {
+  const count = Math.max(sourceUrls.length, driveUrls.length);
+  const media: MediaFile[] = [];
+  for (let i = 0; i < count; i++) {
+    const source = sourceUrls[i] ?? null;
+    const kind = source ? (isVideoUrl(source) ? 'video' : 'image') : mediaType === 'VIDEO' ? 'video' : 'image';
+    const drive = driveUrls[i];
+    media.push({ index: i, kind, driveId: drive ? driveIdFromUrl(drive) : null, sourceUrl: source });
+  }
+  return media;
+}
+
+function rowToContent(row: Row): PostContent {
+  const scoreText = cell(row, 11);
+  const score = scoreText === '' ? null : Number(scoreText);
+  const status = cell(row, 16) as PublishStatus;
+  return {
+    postId: cell(row, 0),
+    category: cell(row, 1),
+    productName: cell(row, 2),
+    tags: jsonArray(cell(row, 3)),
+    targetAudience: cell(row, 4),
+    sellingPoints: jsonArray(cell(row, 5)),
+    price: cell(row, 6),
+    caption: cell(row, 7),
+    topicTag: cell(row, 8),
+    cta: cell(row, 9),
+    bestTime: cell(row, 10),
+    score: score !== null && Number.isFinite(score) ? score : null,
+    scoreReason: cell(row, 12),
+    tips: jsonArray(cell(row, 13)),
+    aiModel: cell(row, 14),
+    analyzedAt: cell(row, 15),
+    publishStatus: ['', 'PROCESSING', 'PUBLISHED', 'ERROR'].includes(status) ? status : '',
+    publishState: cell(row, 17),
+    publishMedia: jsonArray(cell(row, 18)),
+    threadsMediaId: cell(row, 19),
+    threadsPermalink: cell(row, 20),
+    publishedAt: cell(row, 21),
+    publishError: cell(row, 22),
+  };
+}
+
+function limit(text: string): string {
+  return text.length > CELL_LIMIT ? text.slice(0, CELL_LIMIT) : text;
+}
+
+function contentToRow(c: PostContent): string[] {
+  return [
+    c.postId,
+    c.category,
+    c.productName,
+    JSON.stringify(c.tags),
+    c.targetAudience,
+    JSON.stringify(c.sellingPoints),
+    c.price,
+    limit(c.caption),
+    c.topicTag,
+    c.cta,
+    c.bestTime,
+    c.score === null ? '' : String(c.score),
+    c.scoreReason,
+    JSON.stringify(c.tips),
+    c.aiModel,
+    c.analyzedAt,
+    c.publishStatus,
+    limit(c.publishState),
+    JSON.stringify(c.publishMedia),
+    c.threadsMediaId,
+    c.threadsPermalink,
+    c.publishedAt,
+    limit(c.publishError),
+  ];
+}
+
+function rowToPost(row: Row, content: Map<string, PostContent>): Post | null {
+  const postId = cell(row, 0).trim();
+  if (!postId) return null;
+  const mediaType = cell(row, 5) || 'TEXT';
+  return {
+    postId,
+    pageUsername: cell(row, 1),
+    authorUsername: cell(row, 2),
+    postUrl: cell(row, 3),
+    caption: cell(row, 4),
+    mediaType,
+    mediaCount: Number(cell(row, 6)) || 0,
+    media: buildMedia(jsonArray(cell(row, 7)), jsonArray(cell(row, 8)), mediaType),
+    postedAt: cell(row, 9),
+    crawledAt: cell(row, 10),
+    crawlStatus: cell(row, 11),
+    content: content.get(postId) ?? null,
+  };
+}
+
+/** All posts (newest first) with their admin content. Cached per request. */
+export const getPosts = cache(async (): Promise<Post[]> => {
+  await ensureAdminSheets();
+  const res = await call<{ valueRanges: { values?: Row[] }[] }>(
+    `/values:batchGet?ranges=${enc('POSTS!A2:M')}&ranges=${enc(`CONTENT!A2:${CONTENT_LAST_COL}`)}`,
+  );
+  const [postRows, contentRows] = [res.valueRanges[0]?.values ?? [], res.valueRanges[1]?.values ?? []];
+  const content = new Map<string, PostContent>();
+  for (const row of contentRows) {
+    const c = rowToContent(row);
+    if (c.postId) content.set(c.postId, c);
+  }
+  const posts = postRows.map((r) => rowToPost(r, content)).filter((p): p is Post => p !== null);
+  return posts.sort((a, b) => (b.postedAt || '').localeCompare(a.postedAt || ''));
+});
+
+export async function getPost(postId: string): Promise<Post | null> {
+  return (await getPosts()).find((p) => p.postId === postId) ?? null;
+}
+
+/** Reads one CONTENT row directly (uncached) – used before read-modify-write. */
+async function findContentRow(postId: string): Promise<{ rowNumber: number; content: PostContent } | null> {
+  await ensureAdminSheets();
+  const res = await call<{ values?: Row[] }>(`/values/${enc(`CONTENT!A2:${CONTENT_LAST_COL}`)}`);
+  const rows = res.values ?? [];
+  const i = rows.findIndex((r) => cell(r, 0) === postId);
+  if (i < 0) return null;
+  return { rowNumber: i + 2, content: rowToContent(rows[i] ?? []) };
+}
+
+export async function readContent(postId: string): Promise<PostContent> {
+  return (await findContentRow(postId))?.content ?? emptyContent(postId);
+}
+
+/** Merges `patch` into the post's CONTENT row (creating it if needed) and returns the saved content. */
+export async function saveContent(postId: string, patch: Partial<PostContent>): Promise<PostContent> {
+  const existing = await findContentRow(postId);
+  const next: PostContent = { ...(existing?.content ?? emptyContent(postId)), ...patch, postId };
+  const values = [contentToRow(next)];
+  if (existing) {
+    const range = `CONTENT!A${existing.rowNumber}:${CONTENT_LAST_COL}${existing.rowNumber}`;
+    await call(`/values/${enc(range)}?valueInputOption=RAW`, { method: 'PUT', body: JSON.stringify({ range, values }) });
+  } else {
+    await call(`/values/${enc('CONTENT!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+      method: 'POST',
+      body: JSON.stringify({ values }),
+    });
+  }
+  return next;
+}
+
+// ---------- SETTINGS ----------
+
+export async function getSettings(): Promise<Record<string, string>> {
+  await ensureAdminSheets();
+  const res = await call<{ values?: Row[] }>(`/values/${enc('SETTINGS!A2:C')}`);
+  const out: Record<string, string> = {};
+  for (const row of res.values ?? []) {
+    const key = cell(row, 0);
+    if (key) out[key] = cell(row, 1);
+  }
+  return out;
+}
+
+export async function setSettings(values: Record<string, string>): Promise<void> {
+  await ensureAdminSheets();
+  const res = await call<{ values?: Row[] }>(`/values/${enc('SETTINGS!A2:A')}`);
+  const keys = (res.values ?? []).map((r) => cell(r, 0));
+  const now = new Date().toISOString();
+  const updates: { range: string; values: string[][] }[] = [];
+  const appends: string[][] = [];
+  for (const [key, value] of Object.entries(values)) {
+    const i = keys.indexOf(key);
+    if (i >= 0) updates.push({ range: `SETTINGS!A${i + 2}:C${i + 2}`, values: [[key, value, now]] });
+    else appends.push([key, value, now]);
+  }
+  if (updates.length > 0) {
+    await call('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: updates }) });
+  }
+  if (appends.length > 0) {
+    await call(`/values/${enc('SETTINGS!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+      method: 'POST',
+      body: JSON.stringify({ values: appends }),
+    });
+  }
+}
+
+export function spreadsheetUrl(): string {
+  return `https://docs.google.com/spreadsheets/d/${env().spreadsheetId}/edit`;
+}
