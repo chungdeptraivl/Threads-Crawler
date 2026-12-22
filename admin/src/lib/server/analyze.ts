@@ -21,6 +21,7 @@ export async function analyzeAndSave(post: Post, allPosts: Post[]): Promise<Post
     score: a.score,
     scoreReason: a.scoreReason,
     tips: a.tips,
+    ...(a.highlights.length > 0 ? { highlights: a.highlights } : {}),
     aiModel: a.model,
     analyzedAt: new Date().toISOString(),
   });

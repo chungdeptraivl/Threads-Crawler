@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { errorJson, isLoggedIn, json, unauthorized } from '@/lib/server/http';
+import { cleanHighlights } from '@/lib/highlights';
 import { getPost, saveContent } from '@/lib/server/sheets';
 
 const patchSchema = z
@@ -9,6 +10,7 @@ const patchSchema = z
     tags: z.array(z.string().max(60)).max(20),
     caption: z.string().max(5000),
     topicTag: z.string().max(50),
+    highlights: z.array(z.string().max(40)).max(30),
   })
   .partial();
 
@@ -23,6 +25,7 @@ export async function PATCH(request: Request, ctx: RouteContext<'/api/posts/[id]
     const patch = parsed.data;
     if (patch.topicTag !== undefined) patch.topicTag = patch.topicTag.replace(/^#/, '').replace(/[.&]/g, '').trim();
     if (patch.category !== undefined) patch.category = patch.category.trim();
+    if (patch.highlights !== undefined) patch.highlights = cleanHighlights(patch.highlights);
     return json({ content: await saveContent(id, patch) });
   } catch (err) {
     return errorJson(err);

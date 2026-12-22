@@ -50,8 +50,10 @@ const CONTENT_HEADERS = [
   'IG_PUBLISHED_AT',
   'IG_ERROR',
   'IG_STORY',
+  'HIGHLIGHTS',
+  'IG_STORY_AT',
 ] as const;
-const CONTENT_LAST_COL = 'AD';
+const CONTENT_LAST_COL = 'AF';
 const PUBLISH_LOG_HEADERS = [
   'TIMESTAMP',
   'POST_ID',
@@ -330,6 +332,8 @@ function rowToContent(row: Row): PostContent {
     igPublishedAt: cell(row, 27),
     igError: cell(row, 28),
     igStory: (['PROCESSING', 'PUBLISHED', 'PARTIAL', 'ERROR'].includes(cell(row, 29)) ? cell(row, 29) : '') as StoryStatus,
+    highlights: jsonArray(cell(row, 30)),
+    igStoryAt: cell(row, 31),
   };
 }
 
@@ -369,6 +373,8 @@ function contentToRow(c: PostContent): string[] {
     c.igPublishedAt,
     limit(c.igError),
     c.igStory,
+    JSON.stringify(c.highlights),
+    c.igStoryAt,
   ];
 }
 
@@ -441,6 +447,35 @@ export async function saveContent(postId: string, patch: Partial<PostContent>): 
     });
   }
   return next;
+}
+
+/**
+ * Sets the HIGHLIGHTS column for many posts with one read and one batch write (creating CONTENT
+ * rows for posts that have none yet), so classifying the whole catalogue stays within Sheets quota.
+ */
+export async function saveHighlights(map: Map<string, string[]>): Promise<number> {
+  if (map.size === 0) return 0;
+  await ensureAdminSheets();
+  const res = await call<{ values?: Row[] }>(`/values/${enc('CONTENT!A2:A')}`);
+  const rows = (res.values ?? []).map((r) => cell(r, 0));
+  const col = 'AE';
+  const data: { range: string; values: string[][] }[] = [];
+  const appends: string[][] = [];
+  for (const [postId, ids] of map) {
+    const i = rows.indexOf(postId);
+    if (i >= 0) data.push({ range: `CONTENT!${col}${i + 2}`, values: [[JSON.stringify(ids)]] });
+    else appends.push(contentToRow({ ...emptyContent(postId), highlights: ids }));
+  }
+  if (data.length > 0) {
+    await call('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
+  }
+  if (appends.length > 0) {
+    await call(`/values/${enc('CONTENT!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+      method: 'POST',
+      body: JSON.stringify({ values: appends }),
+    });
+  }
+  return map.size;
 }
 
 // ---------- SETTINGS ----------

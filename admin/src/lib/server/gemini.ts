@@ -1,5 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
+import { cleanHighlights, HIGHLIGHTS } from '../highlights';
 import { THREADS_TEXT_LIMIT, type Post } from '../types';
 import { downloadDriveFile } from './drive';
 import { env } from './env';
@@ -23,6 +24,7 @@ const analysisSchema = z.object({
   score: z.number(),
   scoreReason: z.string(),
   tips: z.array(z.string()),
+  highlights: z.array(z.string()).default([]),
 });
 
 export type Analysis = z.infer<typeof analysisSchema>;
@@ -44,6 +46,11 @@ const responseSchema = {
     score: { type: 'NUMBER', description: 'Điểm tiềm năng bán hàng 1-10' },
     scoreReason: { type: 'STRING', description: 'Lý do chấm điểm (1 câu)' },
     tips: { type: 'ARRAY', items: { type: 'STRING' }, description: '2-4 mẹo tiếp cận người mua trên Threads cho bài này' },
+    highlights: {
+      type: 'ARRAY',
+      items: { type: 'STRING', enum: HIGHLIGHTS.map((h) => h.id) },
+      description: 'Các nhóm Tin nổi bật Instagram phù hợp (nhiều nhóm): mùa, ngày lễ, phong cách',
+    },
   },
   required: [
     'category',
@@ -59,8 +66,11 @@ const responseSchema = {
     'score',
     'scoreReason',
     'tips',
+    'highlights',
   ],
 };
+
+const HIGHLIGHT_GUIDE = HIGHLIGHTS.map((h) => `  • ${h.id} = ${h.label}: ${h.hint}`).join('\n');
 
 function buildPrompt(post: Post, existingCategories: string[]): string {
   return `Bạn là chuyên gia bán hàng thời trang online và marketing trên Threads tại Việt Nam.
@@ -80,6 +90,8 @@ Yêu cầu:
 - bestTime: khung giờ đăng phù hợp với người mua mục tiêu, theo giờ Việt Nam.
 - score: tiềm năng bán hàng của bài (1-10) dựa trên sản phẩm, ảnh và nội dung.
 - tips: mẹo cụ thể để bài này tiếp cận người mua tốt hơn trên Threads (trả lời comment, đăng lại, ghép bài, …).
+- highlights: chọn các nhóm Tin nổi bật trên Instagram mà sản phẩm phù hợp – thường 1-2 mùa, 0-3 ngày lễ, 1-3 phong cách. Chỉ chọn khi thật sự hợp. Danh sách:
+${HIGHLIGHT_GUIDE}
 
 Bài đăng gốc (loại media: ${post.mediaType}, ${post.mediaCount} ảnh/video):
 """
@@ -93,7 +105,7 @@ interface GeminiResponse {
   promptFeedback?: { blockReason?: string };
 }
 
-async function generate(model: string, parts: unknown[]): Promise<{ text: string; model: string }> {
+async function generate(model: string, parts: unknown[], schema: object = responseSchema, temperature = 0.7): Promise<{ text: string; model: string }> {
   const apiKey = env().gemini.apiKey;
   if (!apiKey) throw new Error('GEMINI_API_KEY chưa được cấu hình');
   const res = await fetchWithRetry(
@@ -103,7 +115,7 @@ async function generate(model: string, parts: unknown[]): Promise<{ text: string
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         contents: [{ role: 'user', parts }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema, temperature: 0.7 },
+        generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature },
       }),
     },
     2,
@@ -127,15 +139,7 @@ export async function analyzePost(post: Post, existingCategories: string[]): Pro
     }
   }
 
-  const { model, fallbackModel } = env().gemini;
-  let result: { text: string; model: string };
-  try {
-    result = await generate(model, parts);
-  } catch (err) {
-    const overloaded = err instanceof HttpError && (err.status === 429 || err.status >= 500 || err.status === 404);
-    if (!overloaded || fallbackModel === model) throw err;
-    result = await generate(fallbackModel, parts);
-  }
+  const result = await generateWithFallback(parts);
 
   const parsed = analysisSchema.parse(JSON.parse(result.text));
   return {
@@ -144,6 +148,63 @@ export async function analyzePost(post: Post, existingCategories: string[]): Pro
     topicTag: parsed.topicTag.replace(/^#/, '').replace(/[.&]/g, '').trim().slice(0, 50),
     score: Math.min(10, Math.max(1, Math.round(parsed.score))),
     caption: parsed.caption.trim().slice(0, THREADS_TEXT_LIMIT * 2),
+    highlights: cleanHighlights(parsed.highlights),
     model: result.model,
   };
+}
+
+async function generateWithFallback(parts: unknown[], schema?: object, temperature?: number): Promise<{ text: string; model: string }> {
+  const { model, fallbackModel } = env().gemini;
+  try {
+    return await generate(model, parts, schema, temperature);
+  } catch (err) {
+    const overloaded = err instanceof HttpError && (err.status === 429 || err.status >= 500 || err.status === 404);
+    if (!overloaded || fallbackModel === model) throw err;
+    return generate(fallbackModel, parts, schema, temperature);
+  }
+}
+
+export interface HighlightInput {
+  id: string;
+  name: string;
+  category: string;
+  tags: string[];
+  text: string;
+}
+
+const highlightBatchSchema = {
+  type: 'OBJECT',
+  properties: {
+    items: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          id: { type: 'STRING' },
+          highlights: { type: 'ARRAY', items: { type: 'STRING', enum: HIGHLIGHTS.map((h) => h.id) } },
+        },
+        required: ['id', 'highlights'],
+      },
+    },
+  },
+  required: ['items'],
+};
+
+/** Assigns Instagram highlight groups to many products in one text-only request. */
+export async function classifyHighlights(items: HighlightInput[]): Promise<Map<string, string[]>> {
+  const list = items
+    .map((p) => `- id: ${p.id}\n  tên: ${p.name}\n  danh mục: ${p.category}\n  nhãn: ${p.tags.join(', ')}\n  mô tả: ${p.text.replace(/\s+/g, ' ').slice(0, 400)}`)
+    .join('\n');
+  const prompt = `Bạn là stylist kiêm người bán hàng thời trang nữ trên Instagram tại Việt Nam.
+Xếp mỗi sản phẩm dưới đây vào các nhóm "Tin nổi bật" phù hợp (một sản phẩm có thể thuộc nhiều nhóm): thường 1-2 mùa, 0-3 ngày lễ (chỉ khi thật sự hợp để mặc/tặng dịp đó), 1-3 phong cách.
+Các nhóm:
+${HIGHLIGHT_GUIDE}
+
+Sản phẩm:
+${list}
+
+Trả về JSON: items = [{ id, highlights: [mã nhóm] }] cho TẤT CẢ sản phẩm, giữ nguyên id.`;
+  const result = await generateWithFallback([{ text: prompt }], highlightBatchSchema, 0.3);
+  const parsed = z.object({ items: z.array(z.object({ id: z.string(), highlights: z.array(z.string()) })) }).parse(JSON.parse(result.text));
+  return new Map(parsed.items.map((i) => [i.id, cleanHighlights(i.highlights)]));
 }

@@ -69,19 +69,7 @@ export function InstagramSettingsCard({ connection: initial, redirectUri, flash 
             <CheckCircle2 className="size-4" /> Đã kết nối Instagram @{flash}.
           </p>
         )}
-        {!connection.configured ? (
-          <div className="space-y-3 text-sm text-ink-soft">
-            <p className="flex gap-2">
-              <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-              Chưa cấu hình app Meta cho Instagram trên máy chủ (META_APP_ID, META_APP_SECRET, INSTAGRAM_CONFIG_ID).
-            </p>
-            <div className="flex items-center gap-2 rounded-xl bg-canvas px-3.5 py-2.5">
-              <span className="min-w-0 flex-1 truncate text-xs">{redirectUri}</span>
-              <CopyButton text={redirectUri} label="Copy" />
-            </div>
-            <p className="text-xs text-ink-faint">Địa chỉ trên là “URL chuyển hướng” cần dán vào mục API setup with Unified login của app Meta.</p>
-          </div>
-        ) : connection.connected ? (
+        {connection.connected ? (
           <>
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span className="font-medium">@{connection.username}</span>
@@ -96,6 +84,18 @@ export function InstagramSettingsCard({ connection: initial, redirectUri, flash 
               {toggle('Story', '3 ảnh đầu, khung 9:16 (tự mất sau 24 giờ)', connection.autoStory, (v) => setAuto({ autoStory: v }))}
             </div>
           </>
+        ) : !connection.configured ? (
+          <div className="space-y-3 text-sm text-ink-soft">
+            <p className="flex gap-2">
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+              Chưa cấu hình app Meta cho Instagram trên máy chủ (META_APP_ID, META_APP_SECRET, INSTAGRAM_CONFIG_ID).
+            </p>
+            <div className="flex items-center gap-2 rounded-xl bg-canvas px-3.5 py-2.5">
+              <span className="min-w-0 flex-1 truncate text-xs">{redirectUri}</span>
+              <CopyButton text={redirectUri} label="Copy" />
+            </div>
+            <p className="text-xs text-ink-faint">Địa chỉ trên là “URL chuyển hướng” cần dán vào mục API setup with Unified login của app Meta.</p>
+          </div>
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-ink-soft">

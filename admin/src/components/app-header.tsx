@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, CalendarClock, LayoutGrid, LogOut, PlugZap, Store } from 'lucide-react';
+import { BarChart3, CalendarClock, LayoutGrid, LogOut, PlugZap, Sparkle, Store } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 
@@ -8,6 +8,7 @@ const NAV = [
   { href: '/', label: 'Bài viết', icon: LayoutGrid },
   { href: '/schedule', label: 'Lịch đăng', icon: CalendarClock },
   { href: '/stats', label: 'Thống kê', icon: BarChart3 },
+  { href: '/highlights', label: 'Tin nổi bật', icon: Sparkle },
   { href: '/settings', label: 'Kết nối', icon: PlugZap },
   { href: '/shop', label: 'Trang shop', icon: Store },
 ];

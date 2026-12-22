@@ -30,6 +30,7 @@ import {
   type PostContent,
   type ThreadsConnection,
 } from '@/lib/types';
+import { HighlightPicker } from './highlight-picker';
 import { InstagramPanel, type IgOptions } from './instagram-panel';
 import { ShopToggle } from './shop-toggle';
 import { useToast } from './toast';
@@ -409,6 +410,8 @@ export function PostDetail({
                 caption={caption}
                 selected={selected}
               />
+
+              <HighlightPicker key={content.analyzedAt} postId={post.postId} initial={content.highlights} />
 
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button variant="secondary" onClick={save} loading={busy === 'save'} disabled={!dirty}>

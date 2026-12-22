@@ -46,6 +46,10 @@ export interface PostContent {
   igPublishedAt: string;
   igError: string;
   igStory: StoryStatus;
+  /** Instagram highlight ids (see lib/highlights.ts) this product belongs to. */
+  highlights: string[];
+  /** When the last story for this post was published. */
+  igStoryAt: string;
 }
 
 /** '' = not posted, PUBLISHED = every story frame posted, PARTIAL = some, ERROR = none, PROCESSING = in progress. */
@@ -147,5 +151,7 @@ export function emptyContent(postId: string): PostContent {
     igPublishedAt: '',
     igError: '',
     igStory: '',
+    highlights: [],
+    igStoryAt: '',
   };
 }

@@ -28,6 +28,8 @@ interface IgState {
   story: StoryState | null;
   caption: string;
   startedAt: number;
+  /** IG status before this run, kept when only a story is posted. */
+  prevStatus?: PostContent['igStatus'];
 }
 
 const LINK_TTL_MS = 3 * 3600 * 1000;
@@ -91,7 +93,13 @@ export async function startInstagram(o: IgStartOptions): Promise<PostContent> {
 
   const { token, userId } = await getToken();
   const caption = instagramCaption(o.caption, current);
-  const state: IgState = { feed: null, story: null, caption, startedAt: Date.now() };
+  const state: IgState = {
+    feed: null,
+    story: null,
+    caption,
+    startedAt: Date.now(),
+    prevStatus: current.igStatus === 'PROCESSING' ? '' : current.igStatus,
+  };
   const errors: string[] = [];
 
   if (o.feed) {
@@ -174,10 +182,11 @@ async function finishIfDone(postId: string, state: IgState, content: PostContent
   const errors = [state.feed?.error, state.story?.error].filter(Boolean).join(' · ');
   const anyOk = feedOk || storyStatus === 'PUBLISHED' || storyStatus === 'PARTIAL';
   return saveContent(postId, {
-    igStatus: state.feed ? (feedOk ? 'PUBLISHED' : 'ERROR') : anyOk ? 'PUBLISHED' : 'ERROR',
+    igStatus: state.feed ? (feedOk ? 'PUBLISHED' : 'ERROR') : state.prevStatus === 'PUBLISHED' || anyOk ? 'PUBLISHED' : 'ERROR',
     igState: '',
     igStory: storyStatus,
     igError: errors,
+    ...(state.story && (storyStatus === 'PUBLISHED' || storyStatus === 'PARTIAL') ? { igStoryAt: new Date().toISOString() } : {}),
     ...(feedOk ? { igPublishedAt: new Date().toISOString(), igPermalink: permalink ?? content.igPermalink } : {}),
     ...(!state.feed && anyOk ? { igPublishedAt: new Date().toISOString() } : {}),
   });
