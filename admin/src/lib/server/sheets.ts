@@ -1,6 +1,14 @@
 import 'server-only';
 import { cache } from 'react';
-import { emptyContent, type MediaFile, type Post, type PostContent, type PublishStatus } from '../types';
+import {
+  emptyContent,
+  type MediaFile,
+  type Post,
+  type PostContent,
+  type PublishLogEntry,
+  type PublishStatus,
+  type QueueFlag,
+} from '../types';
 import { env } from './env';
 import { fetchJson, sheetsAccessToken } from './google';
 
@@ -34,8 +42,20 @@ const CONTENT_HEADERS = [
   'THREADS_PERMALINK',
   'PUBLISHED_AT',
   'PUBLISH_ERROR',
+  'QUEUE',
 ] as const;
-const CONTENT_LAST_COL = 'W';
+const CONTENT_LAST_COL = 'X';
+const PUBLISH_LOG_HEADERS = [
+  'TIMESTAMP',
+  'POST_ID',
+  'PAGE_USERNAME',
+  'SOURCE',
+  'SLOT',
+  'STATUS',
+  'PERMALINK',
+  'CATEGORY',
+  'MESSAGE',
+] as const;
 const SETTINGS_HEADERS = ['KEY', 'VALUE', 'UPDATED_AT'] as const;
 const CELL_LIMIT = 49_000;
 
@@ -66,10 +86,12 @@ function ensureAdminSheets(): Promise<void> {
     const wanted: [string, readonly string[]][] = [
       ['CONTENT', CONTENT_HEADERS],
       ['SETTINGS', SETTINGS_HEADERS],
+      ['PUBLISH_LOG', PUBLISH_LOG_HEADERS],
     ];
     const missing = wanted.filter(([t]) => !titles.has(t));
     if (missing.length > 0) await createSheets(missing);
-    await ensurePostsStatusColumns();
+    await ensureExtraColumns();
+    if (missing.some(([t]) => t === 'PUBLISH_LOG')) await backfillPublishLog();
   })().catch((err: unknown) => {
     ensured = undefined;
     throw err;
@@ -111,10 +133,17 @@ function postsStatusFormulas(sep: string): string[] {
   ];
 }
 
-async function ensurePostsStatusColumns(): Promise<void> {
+async function ensureExtraColumns(): Promise<void> {
   const res = await call<{ valueRanges: { values?: Row[] }[] }>(
-    `/values:batchGet?ranges=${enc('POSTS!N1:P2')}&valueRenderOption=FORMULA`,
+    `/values:batchGet?ranges=${enc('POSTS!N1:P2')}&ranges=${enc('CONTENT!X1')}&valueRenderOption=FORMULA`,
   );
+  // CONTENT gained the QUEUE column after the first release.
+  if (cell(res.valueRanges[1]?.values?.[0] ?? [], 0) !== 'QUEUE') {
+    await call(`/values/${enc('CONTENT!X1')}?valueInputOption=RAW`, {
+      method: 'PUT',
+      body: JSON.stringify({ range: 'CONTENT!X1', values: [['QUEUE']] }),
+    });
+  }
   const rows = res.valueRanges[0]?.values ?? [];
   if (cell(rows[0] ?? [], 0) === POSTS_STATUS_HEADERS[0] && cell(rows[1] ?? [], 0).startsWith('=')) return;
 
@@ -256,6 +285,7 @@ function rowToContent(row: Row): PostContent {
     threadsPermalink: cell(row, 20),
     publishedAt: cell(row, 21),
     publishError: cell(row, 22),
+    queue: (['SKIP', 'FAILED'].includes(cell(row, 23)) ? cell(row, 23) : '') as QueueFlag,
   };
 }
 
@@ -288,6 +318,7 @@ function contentToRow(c: PostContent): string[] {
     c.threadsPermalink,
     c.publishedAt,
     limit(c.publishError),
+    c.queue,
   ];
 }
 
@@ -400,4 +431,65 @@ export async function setSettings(values: Record<string, string>): Promise<void>
 
 export function spreadsheetUrl(): string {
   return `https://docs.google.com/spreadsheets/d/${env().spreadsheetId}/edit`;
+}
+
+// ---------- PUBLISH_LOG ----------
+
+function logToRow(e: PublishLogEntry): string[] {
+  return [e.timestamp, e.postId, e.pageUsername, e.source, e.slot, e.status, e.permalink, e.category, limit(e.message)];
+}
+
+export async function appendPublishLog(entries: PublishLogEntry[]): Promise<void> {
+  if (entries.length === 0) return;
+  await ensureAdminSheets();
+  await call(`/values/${enc('PUBLISH_LOG!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+    method: 'POST',
+    body: JSON.stringify({ values: entries.map(logToRow) }),
+  });
+}
+
+export async function readPublishLog(): Promise<PublishLogEntry[]> {
+  await ensureAdminSheets();
+  const res = await call<{ values?: Row[] }>(`/values/${enc('PUBLISH_LOG!A2:I')}`);
+  return (res.values ?? [])
+    .map((r) => ({
+      timestamp: cell(r, 0),
+      postId: cell(r, 1),
+      pageUsername: cell(r, 2),
+      source: (cell(r, 3) === 'AUTO' ? 'AUTO' : 'MANUAL') as PublishLogEntry['source'],
+      slot: cell(r, 4),
+      status: (cell(r, 5) === 'PUBLISHED' ? 'PUBLISHED' : 'ERROR') as PublishLogEntry['status'],
+      permalink: cell(r, 6),
+      category: cell(r, 7),
+      message: cell(r, 8),
+    }))
+    .filter((e) => e.timestamp && e.postId);
+}
+
+/** When PUBLISH_LOG is first created, record posts that were already published from the admin. */
+async function backfillPublishLog(): Promise<void> {
+  const res = await call<{ valueRanges: { values?: Row[] }[] }>(
+    `/values:batchGet?ranges=${enc(`CONTENT!A2:${CONTENT_LAST_COL}`)}&ranges=${enc('POSTS!A2:B')}`,
+  );
+  const pages = new Map((res.valueRanges[1]?.values ?? []).map((r) => [cell(r, 0), cell(r, 1)]));
+  const entries: PublishLogEntry[] = (res.valueRanges[0]?.values ?? [])
+    .map(rowToContent)
+    .filter((c) => c.publishStatus === 'PUBLISHED' && c.publishedAt)
+    .map((c) => ({
+      timestamp: c.publishedAt,
+      postId: c.postId,
+      pageUsername: pages.get(c.postId) ?? '',
+      source: 'MANUAL',
+      slot: '',
+      status: 'PUBLISHED',
+      permalink: c.threadsPermalink,
+      category: c.category,
+      message: '',
+    }));
+  if (entries.length > 0) {
+    await call(`/values/${enc('PUBLISH_LOG!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+      method: 'POST',
+      body: JSON.stringify({ values: entries.map(logToRow) }),
+    });
+  }
 }

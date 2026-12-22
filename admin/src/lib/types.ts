@@ -37,6 +37,22 @@ export interface PostContent {
   threadsPermalink: string;
   publishedAt: string;
   publishError: string;
+  /** '' = in the auto-post queue, SKIP = excluded by the user, FAILED = auto-post failed (excluded until retried). */
+  queue: QueueFlag;
+}
+
+export type QueueFlag = '' | 'SKIP' | 'FAILED';
+
+export interface PublishLogEntry {
+  timestamp: string;
+  postId: string;
+  pageUsername: string;
+  source: 'AUTO' | 'MANUAL';
+  slot: string;
+  status: 'PUBLISHED' | 'ERROR';
+  permalink: string;
+  category: string;
+  message: string;
 }
 
 export interface Post {
@@ -101,5 +117,6 @@ export function emptyContent(postId: string): PostContent {
     threadsPermalink: '',
     publishedAt: '',
     publishError: '',
+    queue: '',
   };
 }

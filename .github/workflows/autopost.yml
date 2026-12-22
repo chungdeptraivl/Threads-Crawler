@@ -1,0 +1,29 @@
+name: Threads Auto Post
+
+# Gọi web quản trị mỗi 15 phút; web tự quyết định có đến khung giờ đăng hay chưa.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: threads-autopost
+  cancel-in-progress: false
+
+jobs:
+  autopost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Trigger auto post
+        env:
+          ADMIN_URL: ${{ secrets.ADMIN_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$ADMIN_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::error::Missing ADMIN_URL or CRON_SECRET secret"; exit 1
+          fi
+          curl -fsS -X POST "$ADMIN_URL/api/cron/autopost" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            --max-time 300 --retry 2 --retry-delay 20
+          echo

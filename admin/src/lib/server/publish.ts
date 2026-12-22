@@ -2,7 +2,7 @@ import 'server-only';
 import { mediaSignature } from '../sign';
 import { THREADS_CAROUSEL_MAX, THREADS_TEXT_LIMIT, threadsTextLength, type Post, type PostContent } from '../types';
 import { env } from './env';
-import { readContent, saveContent } from './sheets';
+import { appendPublishLog, readContent, saveContent } from './sheets';
 import {
   containerStatus,
   createContainer,
@@ -28,6 +28,9 @@ interface PublishState {
   text: string;
   topicTag: string;
   startedAt: number;
+  source?: 'AUTO' | 'MANUAL';
+  slot?: string;
+  pageUsername?: string;
 }
 
 const MEDIA_LINK_TTL_MS = 3 * 3600 * 1000;
@@ -46,6 +49,28 @@ export interface StartOptions {
   driveIds: string[];
   origin: string;
   force: boolean;
+  source?: 'AUTO' | 'MANUAL';
+  slot?: string;
+}
+
+async function log(postId: string, state: Partial<PublishState>, content: PostContent, status: 'PUBLISHED' | 'ERROR', message: string) {
+  try {
+    await appendPublishLog([
+      {
+        timestamp: new Date().toISOString(),
+        postId,
+        pageUsername: state.pageUsername ?? '',
+        source: state.source ?? 'MANUAL',
+        slot: state.slot ?? '',
+        status,
+        permalink: content.threadsPermalink,
+        category: content.category,
+        message,
+      },
+    ]);
+  } catch {
+    // History is best-effort; never fail a publish because the log could not be written.
+  }
 }
 
 export async function startPublish(o: StartOptions): Promise<PostContent> {
@@ -77,7 +102,17 @@ export async function startPublish(o: StartOptions): Promise<PostContent> {
   const { token, userId } = await getToken();
   const tagParams: Record<string, string> = o.topicTag.trim() ? { topic_tag: o.topicTag.trim().slice(0, 50) } : {};
   const textParams: Record<string, string> = caption ? { text: caption } : {};
-  const state: PublishState = { stage: 'container', items: [], container: null, text: caption, topicTag: o.topicTag, startedAt: Date.now() };
+  const state: PublishState = {
+    stage: 'container',
+    items: [],
+    container: null,
+    text: caption,
+    topicTag: o.topicTag,
+    startedAt: Date.now(),
+    source: o.source ?? 'MANUAL',
+    slot: o.slot ?? '',
+    pageUsername: o.post.pageUsername,
+  };
 
   try {
     if (media.length === 0) {
@@ -91,11 +126,10 @@ export async function startPublish(o: StartOptions): Promise<PostContent> {
       }
     }
   } catch (err) {
-    return saveContent(o.post.postId, {
-      publishStatus: 'ERROR',
-      publishState: '',
-      publishError: `Tạo bài trên Threads thất bại: ${(err as Error).message}`,
-    });
+    const message = `Tạo bài trên Threads thất bại: ${(err as Error).message}`;
+    const saved = await saveContent(o.post.postId, { publishStatus: 'ERROR', publishState: '', publishError: message });
+    await log(o.post.postId, state, saved, 'ERROR', message);
+    return saved;
   }
 
   return saveContent(o.post.postId, {
@@ -124,7 +158,11 @@ export async function pollPublish(postId: string): Promise<PostContent> {
   const state = parseState(content.publishState);
   if (!state) return saveContent(postId, { publishStatus: 'ERROR', publishError: 'Trạng thái đăng bài không hợp lệ, hãy đăng lại.' });
 
-  const fail = (message: string) => saveContent(postId, { publishStatus: 'ERROR', publishState: '', publishError: message });
+  const fail = async (message: string) => {
+    const saved = await saveContent(postId, { publishStatus: 'ERROR', publishState: '', publishError: message });
+    await log(postId, state, saved, 'ERROR', message);
+    return saved;
+  };
   if (Date.now() - state.startedAt > PUBLISH_TIMEOUT_MS) return fail('Threads xử lý quá lâu (quá 20 phút). Hãy thử đăng lại.');
 
   const { token, userId } = await getToken();
@@ -162,7 +200,7 @@ export async function pollPublish(postId: string): Promise<PostContent> {
     return fail(`Đăng bài thất bại: ${(err as Error).message}`);
   }
   const permalink = await permalinkOf(token, mediaId);
-  return saveContent(postId, {
+  const saved = await saveContent(postId, {
     publishStatus: 'PUBLISHED',
     publishState: '',
     threadsMediaId: mediaId,
@@ -170,4 +208,6 @@ export async function pollPublish(postId: string): Promise<PostContent> {
     publishedAt: new Date().toISOString(),
     publishError: '',
   });
+  await log(postId, state, saved, 'PUBLISHED', '');
+  return saved;
 }
