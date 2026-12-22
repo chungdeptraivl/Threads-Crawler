@@ -50,3 +50,11 @@ export async function verifySessionToken(secret: string | undefined, token: stri
 export function mediaSignature(secret: string, driveId: string, exp: number): Promise<string> {
   return hmac(secret, `media:${driveId}:${exp}`);
 }
+
+/**
+ * Permanent signature for a shop media link. Only files of products shown on the public shop get one,
+ * so the link cannot be used to read any other Drive file.
+ */
+export async function shopMediaSignature(secret: string, driveId: string): Promise<string> {
+  return (await hmac(secret, `shop:${driveId}`)).slice(0, 22);
+}

@@ -29,10 +29,21 @@ import {
   type PostContent,
   type ThreadsConnection,
 } from '@/lib/types';
+import { ShopToggle } from './shop-toggle';
 import { useToast } from './toast';
 import { Button, Card, CardHeader, Chip, CopyButton, scoreTone } from './ui';
 
-export function PostDetail({ post, categories, threads }: { post: Post; categories: string[]; threads: ThreadsConnection }) {
+export function PostDetail({
+  post,
+  categories,
+  threads,
+  shop,
+}: {
+  post: Post;
+  categories: string[];
+  threads: ThreadsConnection;
+  shop: { hidden: boolean; listed: boolean };
+}) {
   const toast = useToast();
   const [content, setContent] = useState<PostContent>(post.content ?? emptyContent(post.postId));
   const stored = useMemo(() => post.media.filter((m) => m.driveId), [post.media]);
@@ -142,7 +153,8 @@ export function PostDetail({ post, categories, threads }: { post: Post; categori
         <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-ink-soft hover:text-ink">
           <ArrowLeft className="size-4" /> Kho bài đăng
         </Link>
-        <div className="flex items-center gap-2 text-sm text-ink-soft">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
+          <ShopToggle postId={post.postId} hidden={shop.hidden} listed={shop.listed} />
           <span>@{post.pageUsername}</span>·<span>{formatDateTime(post.postedAt)}</span>
           {post.postUrl && (
             <a href={post.postUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-700 hover:underline">
