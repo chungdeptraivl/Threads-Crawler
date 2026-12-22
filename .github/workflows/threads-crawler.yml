@@ -1,0 +1,96 @@
+name: Threads Crawler
+
+on:
+  schedule:
+    # Every 2 hours, at minute 0 (UTC). 00:00, 02:00, … UTC = 07:00, 09:00, … Vietnam time (UTC+7).
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      max_posts:
+        description: 'Override CRAWLER_MAX_POSTS for this run (optional)'
+        required: false
+        default: ''
+      log_level:
+        description: 'Log level'
+        required: false
+        default: 'info'
+        type: choice
+        options: [info, debug, warn]
+
+# Never run two crawls at the same time (they would write the same rows).
+# A scheduled run that starts while another is running waits for it instead of being cancelled.
+concurrency:
+  group: threads-crawler
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      GOOGLE_SPREADSHEET_ID: ${{ secrets.GOOGLE_SPREADSHEET_ID }}
+      ENABLE_GOOGLE_DRIVE: ${{ secrets.ENABLE_GOOGLE_DRIVE }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_FOLDER_ID }}
+      GOOGLE_DRIVE_AUTH_MODE: ${{ secrets.GOOGLE_DRIVE_AUTH_MODE }}
+      GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+      GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+      THREADS_PAGES: ${{ secrets.THREADS_PAGES }}
+      THREADS_AUTH_STATE: ${{ secrets.THREADS_AUTH_STATE }}
+      CRAWLER_MAX_POSTS: ${{ inputs.max_posts || secrets.CRAWLER_MAX_POSTS }}
+      LOG_LEVEL: ${{ inputs.log_level || 'info' }}
+      CRAWLER_HEADLESS: 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Get Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Playwright Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Playwright system dependencies
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: Build
+        run: npm run build
+
+      - name: Run crawler
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p logs
+          node dist/index.js 2>&1 | tee logs/crawler.log
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crawler-logs-${{ github.run_id }}
+          path: logs/
+          retention-days: 7
+          if-no-files-found: ignore

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+logs/
+.env
+.env.*
+!.env.example
+# Credentials & sessions — never commit
+*.service-account.json
+service-account*.json
+credentials*.json
+client_secret*.json
+.auth/
+threads-auth-state*.json
+# Playwright
+test-results/
+playwright-report/
