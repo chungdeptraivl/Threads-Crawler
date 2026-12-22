@@ -25,10 +25,12 @@ import {
   THREADS_CAROUSEL_MAX,
   THREADS_TEXT_LIMIT,
   threadsTextLength,
+  type InstagramConnection,
   type Post,
   type PostContent,
   type ThreadsConnection,
 } from '@/lib/types';
+import { InstagramPanel, type IgOptions } from './instagram-panel';
 import { ShopToggle } from './shop-toggle';
 import { useToast } from './toast';
 import { Button, Card, CardHeader, Chip, CopyButton, scoreTone } from './ui';
@@ -37,11 +39,13 @@ export function PostDetail({
   post,
   categories,
   threads,
+  instagram,
   shop,
 }: {
   post: Post;
   categories: string[];
   threads: ThreadsConnection;
+  instagram: InstagramConnection;
   shop: { hidden: boolean; listed: boolean };
 }) {
   const toast = useToast();
@@ -57,6 +61,11 @@ export function PostDetail({
   const [topicTag, setTopicTag] = useState(content.topicTag);
   const [category, setCategory] = useState(content.category);
   const [busy, setBusy] = useState<'' | 'analyze' | 'save' | 'publish'>('');
+  const [igOptions, setIgOptions] = useState<IgOptions>({
+    feed: instagram.connected && instagram.autoFeed,
+    story: instagram.connected && instagram.autoStory,
+  });
+  const withIg = instagram.connected && (igOptions.feed || igOptions.story);
 
   const analyzed = Boolean(content.analyzedAt);
   const length = threadsTextLength(caption);
@@ -116,15 +125,19 @@ export function PostDetail({
     const already = content.publishStatus === 'PUBLISHED';
     const msg = already
       ? 'Bài này ĐÃ được đăng trước đó. Bạn có chắc muốn đăng thêm một lần nữa?'
-      : `Đăng bài này lên Threads @${threads.username} với ${selected.length} ảnh/video?`;
+      : `Đăng bài này lên Threads @${threads.username}${withIg ? ` và Instagram @${instagram.username}` : ''} với ${selected.length} ảnh/video?`;
     if (!window.confirm(msg)) return;
     setBusy('publish');
     try {
-      const { content: next } = await api<{ content: PostContent }>(`/api/posts/${post.postId}/publish`, {
-        method: 'POST',
-        body: JSON.stringify({ caption, topicTag, driveIds: selected, force: already }),
-      });
+      const { content: next, instagramError } = await api<{ content: PostContent; instagramError?: string }>(
+        `/api/posts/${post.postId}/publish`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ caption, topicTag, driveIds: selected, force: already, ...(withIg ? { instagram: igOptions } : {}) }),
+        },
+      );
       setContent(next);
+      if (instagramError) toast(`Instagram: ${instagramError}`, 'error');
       if (next.publishStatus === 'ERROR') toast(next.publishError, 'error');
       else toast('Threads đang xử lý bài đăng…');
     } catch (err) {
@@ -385,6 +398,17 @@ export function PostDetail({
               </div>
 
               <PublishStatus content={content} />
+
+              <InstagramPanel
+                postId={post.postId}
+                connection={instagram}
+                content={content}
+                setContent={setContent}
+                options={igOptions}
+                setOptions={setIgOptions}
+                caption={caption}
+                selected={selected}
+              />
 
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button variant="secondary" onClick={save} loading={busy === 'save'} disabled={!dirty}>

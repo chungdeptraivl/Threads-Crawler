@@ -17,6 +17,8 @@ const schema = z.object({
   GEMINI_FALLBACK_MODEL: optional,
   THREADS_APP_ID: optional,
   THREADS_APP_SECRET: optional,
+  INSTAGRAM_APP_ID: optional,
+  INSTAGRAM_APP_SECRET: optional,
   CRON_SECRET: optional,
 });
 
@@ -33,6 +35,7 @@ export interface Env {
   driveOAuth: { clientId: string; clientSecret: string; refreshToken: string };
   gemini: { apiKey: string | undefined; model: string; fallbackModel: string };
   threads: { appId: string; appSecret: string } | undefined;
+  instagram: { appId: string; appSecret: string } | undefined;
   cronSecret: string | undefined;
 }
 
@@ -74,6 +77,8 @@ export function env(): Env {
       fallbackModel: e.GEMINI_FALLBACK_MODEL ?? 'gemini-3.5-flash-lite',
     },
     threads: e.THREADS_APP_ID && e.THREADS_APP_SECRET ? { appId: e.THREADS_APP_ID, appSecret: e.THREADS_APP_SECRET } : undefined,
+    instagram:
+      e.INSTAGRAM_APP_ID && e.INSTAGRAM_APP_SECRET ? { appId: e.INSTAGRAM_APP_ID, appSecret: e.INSTAGRAM_APP_SECRET } : undefined,
     cronSecret: e.CRON_SECRET,
   };
   return cached;

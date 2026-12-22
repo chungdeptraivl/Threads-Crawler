@@ -8,6 +8,7 @@ import {
   type PublishLogEntry,
   type PublishStatus,
   type QueueFlag,
+  type StoryStatus,
 } from '../types';
 import { env } from './env';
 import { fetchJson, sheetsAccessToken } from './google';
@@ -43,8 +44,14 @@ const CONTENT_HEADERS = [
   'PUBLISHED_AT',
   'PUBLISH_ERROR',
   'QUEUE',
+  'IG_STATUS',
+  'IG_STATE',
+  'IG_PERMALINK',
+  'IG_PUBLISHED_AT',
+  'IG_ERROR',
+  'IG_STORY',
 ] as const;
-const CONTENT_LAST_COL = 'X';
+const CONTENT_LAST_COL = 'AD';
 const PUBLISH_LOG_HEADERS = [
   'TIMESTAMP',
   'POST_ID',
@@ -133,19 +140,38 @@ function postsStatusFormulas(sep: string): string[] {
   ];
 }
 
+/** Instagram columns Q, R of POSTS. */
+const POSTS_IG_HEADERS = ['INSTAGRAM', 'LINK INSTAGRAM'];
+
+function postsInstagramFormulas(sep: string): string[] {
+  const lookup = (col: string) => `IFERROR(XLOOKUP(A2:A&""${sep}CONTENT!A2:A&""${sep}CONTENT!${col}2:${col}${sep}"")${sep}"")`;
+  const story = `IF(t="PUBLISHED"${sep}" + story"${sep}IF(t="PARTIAL"${sep}" + 1 phần story"${sep}""))`;
+  return [
+    `=ARRAYFORMULA(IF(A2:A=""${sep}${sep}LET(s${sep}${lookup('Y')}${sep}t${sep}${lookup('AD')}${sep}IF(s="PUBLISHED"${sep}"✅ Đã đăng"&${story}${sep}IF(s="PROCESSING"${sep}"⏳ Đang đăng"${sep}IF(s="ERROR"${sep}IF(t="PUBLISHED"${sep}"⚠️ Lỗi bài · ✅ story"${sep}"⚠️ Lỗi đăng")${sep}IF(t="PUBLISHED"${sep}"✅ Chỉ story"${sep}"Chưa đăng")))))))`,
+    `=ARRAYFORMULA(IF(A2:A=""${sep}${sep}LET(u${sep}${lookup('AA')}${sep}IF(u=""${sep}""${sep}HYPERLINK(u${sep}"Xem bài IG")))))`,
+  ];
+}
+
+const CONTENT_EXTRA_FROM = 23; // X: columns added after the first release
+
 async function ensureExtraColumns(): Promise<void> {
+  const extraRange = `CONTENT!X1:${CONTENT_LAST_COL}1`;
   const res = await call<{ valueRanges: { values?: Row[] }[] }>(
-    `/values:batchGet?ranges=${enc('POSTS!N1:P2')}&ranges=${enc('CONTENT!X1')}&valueRenderOption=FORMULA`,
+    `/values:batchGet?ranges=${enc('POSTS!N1:R2')}&ranges=${enc(extraRange)}&valueRenderOption=FORMULA`,
   );
-  // CONTENT gained the QUEUE column after the first release.
-  if (cell(res.valueRanges[1]?.values?.[0] ?? [], 0) !== 'QUEUE') {
-    await call(`/values/${enc('CONTENT!X1')}?valueInputOption=RAW`, {
+  // CONTENT gained QUEUE and the Instagram columns after the first release.
+  const extra = CONTENT_HEADERS.slice(CONTENT_EXTRA_FROM);
+  const have = res.valueRanges[1]?.values?.[0] ?? [];
+  if (extra.some((h, i) => cell(have, i) !== h)) {
+    await call(`/values/${enc(extraRange)}?valueInputOption=RAW`, {
       method: 'PUT',
-      body: JSON.stringify({ range: 'CONTENT!X1', values: [['QUEUE']] }),
+      body: JSON.stringify({ range: extraRange, values: [[...extra]] }),
     });
   }
   const rows = res.valueRanges[0]?.values ?? [];
-  if (cell(rows[0] ?? [], 0) === POSTS_STATUS_HEADERS[0] && cell(rows[1] ?? [], 0).startsWith('=')) return;
+  const needThreads = !(cell(rows[0] ?? [], 0) === POSTS_STATUS_HEADERS[0] && cell(rows[1] ?? [], 0).startsWith('='));
+  const needIg = !(cell(rows[0] ?? [], 3) === POSTS_IG_HEADERS[0] && cell(rows[1] ?? [], 3).startsWith('='));
+  if (!needThreads && !needIg) return;
 
   const meta = await call<{ properties: { locale?: string }; sheets: { properties: { title: string; sheetId: number } }[] }>(
     '?fields=properties.locale,sheets.properties(title,sheetId)',
@@ -165,12 +191,24 @@ async function ensureExtraColumns(): Promise<void> {
     body: JSON.stringify({
       valueInputOption: 'USER_ENTERED',
       data: [
-        { range: 'POSTS!N1:P1', values: [POSTS_STATUS_HEADERS] },
-        { range: 'POSTS!N2:P2', values: [postsStatusFormulas(sep)] },
+        ...(needThreads
+          ? [
+              { range: 'POSTS!N1:P1', values: [POSTS_STATUS_HEADERS] },
+              { range: 'POSTS!N2:P2', values: [postsStatusFormulas(sep)] },
+            ]
+          : []),
+        ...(needIg
+          ? [
+              { range: 'POSTS!Q1:R1', values: [POSTS_IG_HEADERS] },
+              { range: 'POSTS!Q2:R2', values: [postsInstagramFormulas(sep)] },
+            ]
+          : []),
       ],
     }),
   });
   if (sheetId === undefined) return;
+  if (needIg) await formatInstagramColumns(sheetId);
+  if (!needThreads) return;
 
   const column = (start: number) => ({ sheetId, startRowIndex: 1, startColumnIndex: start, endColumnIndex: start + 1 });
   const textRule = (text: string, bg: { red: number; green: number; blue: number }, fg: { red: number; green: number; blue: number }) => ({
@@ -286,6 +324,12 @@ function rowToContent(row: Row): PostContent {
     publishedAt: cell(row, 21),
     publishError: cell(row, 22),
     queue: (['SKIP', 'FAILED'].includes(cell(row, 23)) ? cell(row, 23) : '') as QueueFlag,
+    igStatus: (['PROCESSING', 'PUBLISHED', 'ERROR'].includes(cell(row, 24)) ? cell(row, 24) : '') as PublishStatus,
+    igState: cell(row, 25),
+    igPermalink: cell(row, 26),
+    igPublishedAt: cell(row, 27),
+    igError: cell(row, 28),
+    igStory: (['PROCESSING', 'PUBLISHED', 'PARTIAL', 'ERROR'].includes(cell(row, 29)) ? cell(row, 29) : '') as StoryStatus,
   };
 }
 
@@ -319,6 +363,12 @@ function contentToRow(c: PostContent): string[] {
     c.publishedAt,
     limit(c.publishError),
     c.queue,
+    c.igStatus,
+    limit(c.igState),
+    c.igPermalink,
+    c.igPublishedAt,
+    limit(c.igError),
+    c.igStory,
   ];
 }
 
@@ -492,4 +542,44 @@ async function backfillPublishLog(): Promise<void> {
       body: JSON.stringify({ values: entries.map(logToRow) }),
     });
   }
+}
+
+async function formatInstagramColumns(sheetId: number): Promise<void> {
+  const column = { sheetId, startRowIndex: 1, startColumnIndex: 16, endColumnIndex: 17 };
+  const rule = (text: string, bg: { red: number; green: number; blue: number }, fg: { red: number; green: number; blue: number }) => ({
+    addConditionalFormatRule: {
+      index: 0,
+      rule: {
+        ranges: [column],
+        booleanRule: {
+          condition: { type: 'TEXT_CONTAINS', values: [{ userEnteredValue: text }] },
+          format: { backgroundColor: bg, textFormat: { foregroundColor: fg, bold: true } },
+        },
+      },
+    },
+  });
+  await call(':batchUpdate', {
+    method: 'POST',
+    body: JSON.stringify({
+      requests: [
+        rule('✅', { red: 0.85, green: 0.95, blue: 0.87 }, { red: 0.05, green: 0.45, blue: 0.2 }),
+        rule('Đang đăng', { red: 1, green: 0.95, blue: 0.8 }, { red: 0.6, green: 0.4, blue: 0 }),
+        rule('Lỗi', { red: 0.99, green: 0.88, blue: 0.88 }, { red: 0.7, green: 0.1, blue: 0.1 }),
+        {
+          repeatCell: {
+            range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 16, endColumnIndex: 18 },
+            cell: { userEnteredFormat: { textFormat: { bold: true }, backgroundColor: { red: 0.95, green: 0.9, blue: 0.98 } } },
+            fields: 'userEnteredFormat(textFormat,backgroundColor)',
+          },
+        },
+        {
+          updateDimensionProperties: {
+            range: { sheetId, dimension: 'COLUMNS', startIndex: 16, endIndex: 18 },
+            properties: { pixelSize: 160 },
+            fields: 'pixelSize',
+          },
+        },
+      ],
+    }),
+  });
 }

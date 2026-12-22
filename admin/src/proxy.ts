@@ -4,7 +4,7 @@ import { SESSION_COOKIE, verifySessionToken } from './lib/sign';
 // Optimistic auth check: everything requires the admin session except the login page/endpoint,
 // signed public media links (fetched by Threads), the cron endpoint (checks its own secret) and the
 // public shop pages.
-const PUBLIC_PREFIXES = ['/login', '/api/auth/login', '/m/', '/api/cron/', '/shop'];
+const PUBLIC_PREFIXES = ['/login', '/api/auth/login', '/m/', '/mi/', '/api/cron/', '/shop'];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

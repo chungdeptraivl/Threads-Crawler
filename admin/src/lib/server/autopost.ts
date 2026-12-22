@@ -14,6 +14,8 @@ import {
 } from '../schedule';
 import { THREADS_CAROUSEL_MAX, THREADS_TEXT_LIMIT, threadsTextLength, type Post } from '../types';
 import { analyzeAndSave } from './analyze';
+import { pollInstagram, startInstagram } from './igpublish';
+import { getConnection as getInstagram } from './instagram';
 import { pollPublish, startPublish } from './publish';
 import { getPosts, getSettings, saveContent, setSettings } from './sheets';
 import { getConnection } from './threads';
@@ -90,6 +92,14 @@ export async function runAutopost(origin: string): Promise<AutopostReport> {
   for (const p of posts.filter((x) => x.content?.publishStatus === 'PROCESSING')) {
     const c = await pollPublish(p.postId);
     report.advanced.push(`${p.postId}:${c.publishStatus}`);
+  }
+  for (const p of posts.filter((x) => x.content?.igStatus === 'PROCESSING')) {
+    try {
+      const c = await pollInstagram(p.postId);
+      report.advanced.push(`${p.postId}:IG_${c.igStatus}`);
+    } catch {
+      // Instagram problems never block Threads posting.
+    }
   }
 
   if (!config.enabled) {
@@ -196,10 +206,29 @@ async function publishOne(
     return { status: 'retry-next', message: 'Đăng thất bại, chuyển sang bài khác' };
   }
 
-  // Follow Threads' processing while there is time; the next tick continues otherwise.
-  while (result.publishStatus === 'PROCESSING' && Date.now() - started < RUN_BUDGET_MS) {
+  // Cross-post to Instagram (feed post and/or story) when connected; failures there never block Threads.
+  let igBusy = false;
+  try {
+    const ig = await getInstagram();
+    if (ig.connected && (ig.autoFeed || ig.autoStory)) {
+      const c = await startInstagram({ post, caption, driveIds, origin, feed: ig.autoFeed, story: ig.autoStory });
+      igBusy = c.igStatus === 'PROCESSING';
+    }
+  } catch {
+    igBusy = false;
+  }
+
+  // Follow Threads' (and Instagram's) processing while there is time; the next tick continues otherwise.
+  while ((result.publishStatus === 'PROCESSING' || igBusy) && Date.now() - started < RUN_BUDGET_MS) {
     await sleep(10_000);
-    result = await pollPublish(post.postId);
+    if (result.publishStatus === 'PROCESSING') result = await pollPublish(post.postId);
+    if (igBusy) {
+      try {
+        igBusy = (await pollInstagram(post.postId)).igStatus === 'PROCESSING';
+      } catch {
+        igBusy = false;
+      }
+    }
   }
   if (result.publishStatus === 'PUBLISHED') return { status: 'PUBLISHED', message: `Đã đăng ${result.threadsPermalink}` };
   if (result.publishStatus === 'ERROR') {

@@ -39,7 +39,30 @@ export interface PostContent {
   publishError: string;
   /** '' = in the auto-post queue, SKIP = excluded by the user, FAILED = auto-post failed (excluded until retried). */
   queue: QueueFlag;
+  /** Instagram cross-post: feed post status, its state machine, link, time, error, and story result. */
+  igStatus: PublishStatus;
+  igState: string;
+  igPermalink: string;
+  igPublishedAt: string;
+  igError: string;
+  igStory: StoryStatus;
 }
+
+/** '' = not posted, PUBLISHED = every story frame posted, PARTIAL = some, ERROR = none, PROCESSING = in progress. */
+export type StoryStatus = '' | 'PROCESSING' | 'PUBLISHED' | 'PARTIAL' | 'ERROR';
+
+export interface InstagramConnection {
+  configured: boolean;
+  connected: boolean;
+  username: string;
+  expiresAt: string;
+  autoFeed: boolean;
+  autoStory: boolean;
+}
+
+export const IG_CAPTION_LIMIT = 2200;
+export const IG_CAROUSEL_MAX = 10;
+export const IG_STORY_MAX = 3;
 
 export type QueueFlag = '' | 'SKIP' | 'FAILED';
 
@@ -118,5 +141,11 @@ export function emptyContent(postId: string): PostContent {
     publishedAt: '',
     publishError: '',
     queue: '',
+    igStatus: '',
+    igState: '',
+    igPermalink: '',
+    igPublishedAt: '',
+    igError: '',
+    igStory: '',
   };
 }
