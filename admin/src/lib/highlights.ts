@@ -35,7 +35,7 @@ export const HIGHLIGHTS: Highlight[] = [
   { id: 'noel', group: 'holiday', label: 'Giáng sinh', emoji: '🎄', colors: ['#a5d6a7', '#c62828'], hint: 'Noel: đồ len, đỏ/xanh/trắng, ấm áp, đi chơi tối, tiệc cuối năm' },
   { id: 'tuu-truong', group: 'holiday', label: 'Tựu trường', emoji: '🎒', colors: ['#b3e5fc', '#4fc3f7'], hint: 'mùa tựu trường (tháng 8-9): đồ đi học trẻ trung, sinh viên' },
   { id: 'cong-so', group: 'style', label: 'Công sở', emoji: '💼', colors: ['#d7ccc8', '#8d6e63'], hint: 'đi làm văn phòng: thanh lịch, blazer, sơ mi, chân váy, quần âu' },
-  { id: 'han-quoc', group: 'style', label: 'Hàn Quốc', emoji: '🇰🇷', colors: ['#e1bee7', '#9575cd'], hint: 'phong cách Hàn: layer, tông trung tính, form rộng, trẻ trung' },
+  { id: 'han-quoc', group: 'style', label: 'Hàn Quốc', emoji: '🫶', colors: ['#e1bee7', '#9575cd'], hint: 'phong cách Hàn: layer, tông trung tính, form rộng, trẻ trung' },
   { id: 'tieu-thu', group: 'style', label: 'Tiểu thư', emoji: '🎀', colors: ['#fce4ec', '#f48fb1'], hint: 'tiểu thư/bánh bèo: nữ tính, ren, nơ, váy xòe, tweed' },
   { id: 'basic', group: 'style', label: 'Basic', emoji: '🤍', colors: ['#eeeeee', '#bdbdbd'], hint: 'basic/tối giản: dễ phối, màu trơn, mặc hằng ngày' },
   { id: 'vintage', group: 'style', label: 'Vintage', emoji: '📻', colors: ['#d7b899', '#8d6e63'], hint: 'vintage/retro: tông cổ điển, kẻ caro, tweed, măng tô' },
