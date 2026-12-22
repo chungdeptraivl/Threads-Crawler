@@ -68,27 +68,125 @@ function ensureAdminSheets(): Promise<void> {
       ['SETTINGS', SETTINGS_HEADERS],
     ];
     const missing = wanted.filter(([t]) => !titles.has(t));
-    if (missing.length === 0) return;
-    await call(':batchUpdate', {
-      method: 'POST',
-      body: JSON.stringify({
-        requests: missing.map(([title]) => ({
-          addSheet: { properties: { title, gridProperties: { frozenRowCount: 1 } } },
-        })),
-      }),
-    });
-    await call('/values:batchUpdate', {
-      method: 'POST',
-      body: JSON.stringify({
-        valueInputOption: 'RAW',
-        data: missing.map(([title, headers]) => ({ range: `${title}!A1`, values: [headers] })),
-      }),
-    });
+    if (missing.length > 0) await createSheets(missing);
+    await ensurePostsStatusColumns();
   })().catch((err: unknown) => {
     ensured = undefined;
     throw err;
   });
   return ensured;
+}
+
+async function createSheets(missing: [string, readonly string[]][]): Promise<void> {
+  await call(':batchUpdate', {
+    method: 'POST',
+    body: JSON.stringify({
+      requests: missing.map(([title]) => ({
+        addSheet: { properties: { title, gridProperties: { frozenRowCount: 1 } } },
+      })),
+    }),
+  });
+  await call('/values:batchUpdate', {
+    method: 'POST',
+    body: JSON.stringify({
+      valueInputOption: 'RAW',
+      data: missing.map(([title, headers]) => ({ range: `${title}!A1`, values: [headers] })),
+    }),
+  });
+}
+
+/**
+ * Adds read-only publishing columns to the crawler's POSTS sheet (N, O, P), computed from CONTENT
+ * with ARRAYFORMULA, so every crawled row shows whether it was posted to Threads. The crawler only
+ * reads/writes A:M, so these columns never interfere with it. Re-created if someone deletes them.
+ */
+const POSTS_STATUS_HEADERS = ['TRẠNG THÁI ĐĂNG', 'THỜI GIAN ĐĂNG', 'LINK BÀI ĐÃ ĐĂNG'];
+
+function postsStatusFormulas(sep: string): string[] {
+  const lookup = (col: string) => `IFERROR(XLOOKUP(A2:A&""${sep}CONTENT!A2:A&""${sep}CONTENT!${col}2:${col}${sep}"")${sep}"")`;
+  return [
+    `=ARRAYFORMULA(IF(A2:A=""${sep}${sep}LET(s${sep}${lookup('Q')}${sep}IF(s="PUBLISHED"${sep}"✅ Đã đăng"${sep}IF(s="PROCESSING"${sep}"⏳ Đang đăng"${sep}IF(s="ERROR"${sep}"⚠️ Lỗi đăng"${sep}"Chưa đăng"))))))`,
+    `=ARRAYFORMULA(IF(A2:A=""${sep}${sep}LET(v${sep}${lookup('V')}${sep}IF(v=""${sep}""${sep}DATEVALUE(LEFT(v${sep}10))+TIMEVALUE(MID(v${sep}12${sep}8))+7/24))))`,
+    `=ARRAYFORMULA(IF(A2:A=""${sep}${sep}LET(u${sep}${lookup('U')}${sep}IF(u=""${sep}""${sep}HYPERLINK(u${sep}"Xem bài")))))`,
+  ];
+}
+
+async function ensurePostsStatusColumns(): Promise<void> {
+  const res = await call<{ valueRanges: { values?: Row[] }[] }>(
+    `/values:batchGet?ranges=${enc('POSTS!N1:P2')}&valueRenderOption=FORMULA`,
+  );
+  const rows = res.valueRanges[0]?.values ?? [];
+  if (cell(rows[0] ?? [], 0) === POSTS_STATUS_HEADERS[0] && cell(rows[1] ?? [], 0).startsWith('=')) return;
+
+  const meta = await call<{ properties: { locale?: string }; sheets: { properties: { title: string; sheetId: number } }[] }>(
+    '?fields=properties.locale,sheets.properties(title,sheetId)',
+  );
+  // Locales with a decimal comma (e.g. vi_VN) separate function arguments with ";".
+  const locale = (meta.properties.locale ?? 'en_US').replace('_', '-');
+  let sep = ',';
+  try {
+    sep = new Intl.NumberFormat(locale).format(1.5).includes(',') ? ';' : ',';
+  } catch {
+    // unknown locale → default
+  }
+  const sheetId = meta.sheets.find((s) => s.properties.title === 'POSTS')?.properties.sheetId;
+
+  await call('/values:batchUpdate', {
+    method: 'POST',
+    body: JSON.stringify({
+      valueInputOption: 'USER_ENTERED',
+      data: [
+        { range: 'POSTS!N1:P1', values: [POSTS_STATUS_HEADERS] },
+        { range: 'POSTS!N2:P2', values: [postsStatusFormulas(sep)] },
+      ],
+    }),
+  });
+  if (sheetId === undefined) return;
+
+  const column = (start: number) => ({ sheetId, startRowIndex: 1, startColumnIndex: start, endColumnIndex: start + 1 });
+  const textRule = (text: string, bg: { red: number; green: number; blue: number }, fg: { red: number; green: number; blue: number }) => ({
+    addConditionalFormatRule: {
+      index: 0,
+      rule: {
+        ranges: [column(13)],
+        booleanRule: {
+          condition: { type: 'TEXT_CONTAINS', values: [{ userEnteredValue: text }] },
+          format: { backgroundColor: bg, textFormat: { foregroundColor: fg, bold: true } },
+        },
+      },
+    },
+  });
+  await call(':batchUpdate', {
+    method: 'POST',
+    body: JSON.stringify({
+      requests: [
+        textRule('Đã đăng', { red: 0.85, green: 0.95, blue: 0.87 }, { red: 0.05, green: 0.45, blue: 0.2 }),
+        textRule('Đang đăng', { red: 1, green: 0.95, blue: 0.8 }, { red: 0.6, green: 0.4, blue: 0 }),
+        textRule('Lỗi', { red: 0.99, green: 0.88, blue: 0.88 }, { red: 0.7, green: 0.1, blue: 0.1 }),
+        {
+          repeatCell: {
+            range: column(14),
+            cell: { userEnteredFormat: { numberFormat: { type: 'DATE_TIME', pattern: 'dd/mm/yyyy hh:mm' } } },
+            fields: 'userEnteredFormat.numberFormat',
+          },
+        },
+        {
+          repeatCell: {
+            range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 13, endColumnIndex: 16 },
+            cell: { userEnteredFormat: { textFormat: { bold: true }, backgroundColor: { red: 0.99, green: 0.93, blue: 0.89 } } },
+            fields: 'userEnteredFormat(textFormat,backgroundColor)',
+          },
+        },
+        {
+          updateDimensionProperties: {
+            range: { sheetId, dimension: 'COLUMNS', startIndex: 13, endIndex: 16 },
+            properties: { pixelSize: 150 },
+            fields: 'pixelSize',
+          },
+        },
+      ],
+    }),
+  });
 }
 
 function cell(row: Row, i: number): string {
