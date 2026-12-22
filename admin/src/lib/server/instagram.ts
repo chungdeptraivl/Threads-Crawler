@@ -4,11 +4,12 @@ import { env } from './env';
 import { fetchJson } from './google';
 import { getSettings, setSettings } from './sheets';
 
-/** Instagram API with Instagram Login (professional accounts, no Facebook Page needed). */
-const GRAPH = 'https://graph.instagram.com';
-const API = `${GRAPH}/v23.0`;
-const AUTHORIZE_URL = 'https://www.instagram.com/oauth/authorize';
-export const INSTAGRAM_SCOPES = ['instagram_business_basic', 'instagram_business_content_publish'];
+/**
+ * Instagram API with unified login (Facebook Login for Business): the shop owner logs in once and
+ * we receive a business system-user token (does not expire) for the Instagram account they assign.
+ */
+const API = 'https://graph.facebook.com/v27.0';
+const DIALOG_URL = 'https://www.facebook.com/v27.0/dialog/oauth';
 
 const KEY = {
   token: 'IG_ACCESS_TOKEN',
@@ -20,21 +21,22 @@ const KEY = {
   autoStory: 'IG_AUTO_STORY',
 } as const;
 
-function app(): { appId: string; appSecret: string } {
+function app(): { appId: string; appSecret: string; configId: string } {
   const a = env().instagram;
-  if (!a) throw new Error('INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET chưa được cấu hình');
+  if (!a) throw new Error('META_APP_ID / META_APP_SECRET / INSTAGRAM_CONFIG_ID chưa được cấu hình');
   return a;
 }
 
 export function authorizeUrl(redirectUri: string, state: string): string {
+  const { appId, configId } = app();
   const params = new URLSearchParams({
-    client_id: app().appId,
+    client_id: appId,
+    config_id: configId,
     redirect_uri: redirectUri,
     response_type: 'code',
-    scope: INSTAGRAM_SCOPES.join(','),
     state,
   });
-  return `${AUTHORIZE_URL}?${params.toString()}`;
+  return `${DIALOG_URL}?${params.toString()}`;
 }
 
 async function post<T>(url: string, params: Record<string, string>): Promise<T> {
@@ -45,34 +47,31 @@ async function post<T>(url: string, params: Record<string, string>): Promise<T> 
   });
 }
 
-/** OAuth code → short-lived token → long-lived (60 days) token, stored in SETTINGS. */
+/** OAuth code → business system-user token; then finds the Instagram account assigned to it. */
 export async function connectWithCode(code: string, redirectUri: string): Promise<{ username: string }> {
   const { appId, appSecret } = app();
-  const shortRes = await post<{ access_token?: string; data?: { access_token: string }[] }>('https://api.instagram.com/oauth/access_token', {
-    client_id: appId,
-    client_secret: appSecret,
-    grant_type: 'authorization_code',
-    redirect_uri: redirectUri,
-    code: code.replace(/#_$/, ''),
-  });
-  const short = shortRes.access_token ?? shortRes.data?.[0]?.access_token;
-  if (!short) throw new Error('Instagram không trả về access token');
-  const long = await fetchJson<{ access_token: string; expires_in: number }>(
-    `${GRAPH}/access_token?${new URLSearchParams({ grant_type: 'ig_exchange_token', client_secret: appSecret, access_token: short }).toString()}`,
+  const res = await fetchJson<{ access_token: string; expires_in?: number }>(
+    `${API}/oauth/access_token?${new URLSearchParams({
+      client_id: appId,
+      client_secret: appSecret,
+      redirect_uri: redirectUri,
+      code: code.replace(/#_$/, ''),
+    }).toString()}`,
   );
-  // user_id is a large number: read it as a string through /me instead of from the JSON number.
-  const me = await fetchJson<{ user_id?: string; id: string; username: string }>(
-    `${API}/me?${new URLSearchParams({ fields: 'user_id,username', access_token: long.access_token }).toString()}`,
+  const accounts = await fetchJson<{ data?: { id: string; username?: string }[] }>(
+    `${API}/me/assigned_instagram_accounts?${new URLSearchParams({ fields: 'id,username', access_token: res.access_token }).toString()}`,
   );
+  const account = accounts.data?.[0];
+  if (!account) throw new Error('Chưa chọn tài khoản Instagram khi đăng nhập – hãy kết nối lại và chọn tài khoản.');
   const now = Date.now();
   await setSettings({
-    [KEY.token]: long.access_token,
-    [KEY.userId]: String(me.user_id ?? me.id),
-    [KEY.username]: me.username,
+    [KEY.token]: res.access_token,
+    [KEY.userId]: String(account.id),
+    [KEY.username]: account.username ?? '',
     [KEY.issuedAt]: new Date(now).toISOString(),
-    [KEY.expiresAt]: new Date(now + long.expires_in * 1000).toISOString(),
+    [KEY.expiresAt]: res.expires_in ? new Date(now + res.expires_in * 1000).toISOString() : '',
   });
-  return { username: me.username };
+  return { username: account.username ?? account.id };
 }
 
 export async function disconnect(): Promise<void> {
@@ -99,35 +98,15 @@ export async function getConnection(): Promise<InstagramConnection> {
   };
 }
 
-/** A usable token; refreshed when older than 24h and expiring within 30 days. */
+/** The stored token (system-user tokens do not need refreshing). */
 export async function getToken(): Promise<{ token: string; userId: string }> {
   const s = await getSettings();
   const token = s[KEY.token];
   const userId = s[KEY.userId];
   if (!token || !userId) throw new Error('Chưa kết nối tài khoản Instagram (vào mục Kết nối).');
   const expiresAt = Date.parse(s[KEY.expiresAt] ?? '');
-  const issuedAt = Date.parse(s[KEY.issuedAt] ?? '');
   if (Number.isFinite(expiresAt) && expiresAt <= Date.now()) throw new Error('Phiên Instagram đã hết hạn – vào mục Kết nối và kết nối lại.');
-  const day = 24 * 3600 * 1000;
-  if (Number.isFinite(expiresAt) && Number.isFinite(issuedAt) && Date.now() - issuedAt > day && expiresAt - Date.now() < 30 * day) {
-    return { token: await refreshToken(token), userId };
-  }
   return { token, userId };
-}
-
-export async function refreshToken(current?: string): Promise<string> {
-  const token = current ?? (await getSettings())[KEY.token];
-  if (!token) throw new Error('Chưa kết nối tài khoản Instagram');
-  const res = await fetchJson<{ access_token: string; expires_in: number }>(
-    `${GRAPH}/refresh_access_token?${new URLSearchParams({ grant_type: 'ig_refresh_token', access_token: token }).toString()}`,
-  );
-  const now = Date.now();
-  await setSettings({
-    [KEY.token]: res.access_token,
-    [KEY.issuedAt]: new Date(now).toISOString(),
-    [KEY.expiresAt]: new Date(now + res.expires_in * 1000).toISOString(),
-  });
-  return res.access_token;
 }
 
 // ---------- Publishing ----------

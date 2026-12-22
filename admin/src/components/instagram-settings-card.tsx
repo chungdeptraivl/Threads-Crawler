@@ -73,19 +73,19 @@ export function InstagramSettingsCard({ connection: initial, redirectUri, flash 
           <div className="space-y-3 text-sm text-ink-soft">
             <p className="flex gap-2">
               <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-              Chưa cấu hình Instagram App ID / Secret trên máy chủ (INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET).
+              Chưa cấu hình app Meta cho Instagram trên máy chủ (META_APP_ID, META_APP_SECRET, INSTAGRAM_CONFIG_ID).
             </p>
             <div className="flex items-center gap-2 rounded-xl bg-canvas px-3.5 py-2.5">
               <span className="min-w-0 flex-1 truncate text-xs">{redirectUri}</span>
               <CopyButton text={redirectUri} label="Copy" />
             </div>
-            <p className="text-xs text-ink-faint">Địa chỉ trên là “OAuth redirect URI” cần dán vào cài đặt Instagram Business Login của app Meta.</p>
+            <p className="text-xs text-ink-faint">Địa chỉ trên là “URL chuyển hướng” cần dán vào mục API setup with Unified login của app Meta.</p>
           </div>
         ) : connection.connected ? (
           <>
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span className="font-medium">@{connection.username}</span>
-              {connection.expiresAt && <span className="text-ink-faint">phiên hết hạn {formatDate(connection.expiresAt)} (tự gia hạn)</span>}
+              {connection.expiresAt ? <span className="text-ink-faint">phiên hết hạn {formatDate(connection.expiresAt)}</span> : <span className="text-ink-faint">phiên không hết hạn</span>}
               <Button size="sm" variant="ghost" className="ml-auto" onClick={disconnect} loading={busy}>
                 <Unplug className="size-4" /> Ngắt kết nối
               </Button>
@@ -99,7 +99,7 @@ export function InstagramSettingsCard({ connection: initial, redirectUri, flash 
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-ink-soft">
-              Tài khoản Instagram phải là <b>tài khoản chuyên nghiệp</b> (Doanh nghiệp hoặc Người sáng tạo) và đã được thêm làm người thử nghiệm của app.
+              Tài khoản Instagram phải là <b>tài khoản chuyên nghiệp</b> (Doanh nghiệp hoặc Người sáng tạo) , đã được gắn vào hồ sơ doanh nghiệp trên Meta. Khi đăng nhập, nhớ chọn tài khoản Instagram này.
             </p>
             <a
               href="/api/instagram/connect"

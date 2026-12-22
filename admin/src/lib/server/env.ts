@@ -17,8 +17,9 @@ const schema = z.object({
   GEMINI_FALLBACK_MODEL: optional,
   THREADS_APP_ID: optional,
   THREADS_APP_SECRET: optional,
-  INSTAGRAM_APP_ID: optional,
-  INSTAGRAM_APP_SECRET: optional,
+  META_APP_ID: optional,
+  META_APP_SECRET: optional,
+  INSTAGRAM_CONFIG_ID: optional,
   CRON_SECRET: optional,
 });
 
@@ -35,7 +36,8 @@ export interface Env {
   driveOAuth: { clientId: string; clientSecret: string; refreshToken: string };
   gemini: { apiKey: string | undefined; model: string; fallbackModel: string };
   threads: { appId: string; appSecret: string } | undefined;
-  instagram: { appId: string; appSecret: string } | undefined;
+  /** Meta app (Facebook Login for Business / Instagram unified login). */
+  instagram: { appId: string; appSecret: string; configId: string } | undefined;
   cronSecret: string | undefined;
 }
 
@@ -78,7 +80,9 @@ export function env(): Env {
     },
     threads: e.THREADS_APP_ID && e.THREADS_APP_SECRET ? { appId: e.THREADS_APP_ID, appSecret: e.THREADS_APP_SECRET } : undefined,
     instagram:
-      e.INSTAGRAM_APP_ID && e.INSTAGRAM_APP_SECRET ? { appId: e.INSTAGRAM_APP_ID, appSecret: e.INSTAGRAM_APP_SECRET } : undefined,
+      e.META_APP_ID && e.META_APP_SECRET && e.INSTAGRAM_CONFIG_ID
+        ? { appId: e.META_APP_ID, appSecret: e.META_APP_SECRET, configId: e.INSTAGRAM_CONFIG_ID }
+        : undefined,
     cronSecret: e.CRON_SECRET,
   };
   return cached;
