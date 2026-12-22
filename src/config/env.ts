@@ -147,7 +147,11 @@ export function buildConfig(env: NodeJS.ProcessEnv): AppConfig {
 
   let oauth: AppConfig['google']['drive']['oauth'];
   if (e.ENABLE_GOOGLE_DRIVE) {
-    if (!e.GOOGLE_DRIVE_FOLDER_ID) throw new Error('GOOGLE_DRIVE_FOLDER_ID is required when ENABLE_GOOGLE_DRIVE=true');
+    // OAuth mode may upload straight into the user's My Drive ("root"); a service account has no
+    // My Drive quota, so it needs a folder inside a Shared Drive.
+    if (!e.GOOGLE_DRIVE_FOLDER_ID && e.GOOGLE_DRIVE_AUTH_MODE !== 'oauth') {
+      throw new Error('GOOGLE_DRIVE_FOLDER_ID is required when ENABLE_GOOGLE_DRIVE=true with GOOGLE_DRIVE_AUTH_MODE=service_account');
+    }
     if (e.GOOGLE_DRIVE_AUTH_MODE === 'oauth') {
       if (!e.GOOGLE_OAUTH_CLIENT_ID || !e.GOOGLE_OAUTH_CLIENT_SECRET || !e.GOOGLE_OAUTH_REFRESH_TOKEN) {
         throw new Error(
@@ -173,7 +177,7 @@ export function buildConfig(env: NodeJS.ProcessEnv): AppConfig {
       spreadsheetId: e.GOOGLE_SPREADSHEET_ID.trim(),
       drive: {
         enabled: e.ENABLE_GOOGLE_DRIVE,
-        parentFolderId: e.GOOGLE_DRIVE_FOLDER_ID,
+        parentFolderId: e.GOOGLE_DRIVE_FOLDER_ID ?? (e.ENABLE_GOOGLE_DRIVE ? 'root' : undefined),
         authMode: e.GOOGLE_DRIVE_AUTH_MODE,
         oauth,
       },

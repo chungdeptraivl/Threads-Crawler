@@ -36,6 +36,15 @@ describe('config', () => {
     );
     const c = buildConfig({ ...base, ENABLE_GOOGLE_DRIVE: 'true', GOOGLE_DRIVE_FOLDER_ID: 'f' });
     expect(c.google.drive).toMatchObject({ enabled: true, parentFolderId: 'f', authMode: 'service_account' });
+    const o = buildConfig({
+      ...base,
+      ENABLE_GOOGLE_DRIVE: 'true',
+      GOOGLE_DRIVE_AUTH_MODE: 'oauth',
+      GOOGLE_OAUTH_CLIENT_ID: 'id',
+      GOOGLE_OAUTH_CLIENT_SECRET: 'secret',
+      GOOGLE_OAUTH_REFRESH_TOKEN: 'token',
+    });
+    expect(o.google.drive).toMatchObject({ enabled: true, parentFolderId: 'root', authMode: 'oauth' });
   });
 
   it('rejects invalid values with readable errors', () => {
