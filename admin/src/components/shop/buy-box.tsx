@@ -35,7 +35,7 @@ export function BuyBox({ name, price, contact, permalink }: Props) {
         <button
           type="button"
           onClick={buy}
-          className="flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-3.5 text-[15px] font-semibold text-white active:scale-[0.99]"
+          className="flex w-full items-center justify-center gap-2 rounded-full bg-cta px-5 py-3.5 text-[15px] font-semibold text-white active:scale-[0.99]"
         >
           <MessageCircle className="size-5" /> Mua hàng{price ? ` · ${price}` : ''}
         </button>
@@ -43,7 +43,7 @@ export function BuyBox({ name, price, contact, permalink }: Props) {
       <button
         type="button"
         onClick={buy}
-        className="hidden w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-4 md:flex text-base font-semibold text-white shadow-lift transition hover:bg-ink/90 active:scale-[0.99]"
+        className="hidden w-full items-center justify-center gap-2 rounded-full bg-cta px-6 py-4 md:flex text-base font-semibold text-white shadow-lift transition hover:bg-cta/90 active:scale-[0.99]"
       >
         <MessageCircle className="size-5" /> Mua hàng – nhắn shop qua Threads
       </button>

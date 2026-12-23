@@ -147,7 +147,7 @@ export function HighlightsView({ products: initial, done: initialDone, instagram
             {instagram ? ` · @${instagram}` : ''}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 max-md:w-full max-md:*:w-full">
           <Button variant="secondary" onClick={() => classify('all')} loading={busy === 'classify-all'} disabled={Boolean(busy)}>
             <Wand2 className="size-4" /> Phân loại lại tất cả
           </Button>

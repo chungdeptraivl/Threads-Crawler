@@ -5,7 +5,8 @@ import { ArrowLeft, Check } from 'lucide-react';
 import { BuyBox } from '@/components/shop/buy-box';
 import { Gallery } from '@/components/shop/gallery';
 import { ProductCard } from '@/components/shop/product-card';
-import { getShop } from '@/lib/server/shop';
+import { activeHolidays, forHoliday } from '@/lib/holidays';
+import { getShop, shopNow } from '@/lib/server/shop';
 
 async function find(id: string) {
   const shop = await getShop();
@@ -27,7 +28,12 @@ export async function generateMetadata({ params }: PageProps<'/shop/p/[id]'>): P
 export default async function ProductPage({ params }: PageProps<'/shop/p/[id]'>) {
   const { product, products, settings } = await find((await params).id);
   if (!product) notFound();
-  const related = products.filter((p) => p.id !== product.id && p.category === product.category).slice(0, 4);
+  const holiday = activeHolidays(shopNow().today)[0]?.holiday;
+  const festive = new Set(holiday ? forHoliday(products, holiday).map((p) => p.id) : []);
+  const related = products
+    .filter((p) => p.id !== product.id && p.category === product.category)
+    .sort((a, b) => Number(festive.has(b.id)) - Number(festive.has(a.id)))
+    .slice(0, 4);
 
   return (
     <div className="pb-24 pt-6 md:pb-0">
@@ -42,6 +48,11 @@ export default async function ProductPage({ params }: PageProps<'/shop/p/[id]'>)
 
         <div className="min-w-0 space-y-6 md:sticky md:top-24 md:self-start">
           <div>
+            {holiday && festive.has(product.id) && (
+              <Link href={`/shop?le=${holiday.id}`} className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-brand-100 px-3 py-1.5 text-sm font-semibold text-brand-700">
+                <span aria-hidden>{holiday.emoji}</span> Gợi ý cho {holiday.label}
+              </Link>
+            )}
             <p className="text-sm font-medium uppercase tracking-wide text-ink-faint">{product.category}</p>
             <h1 className="mt-1.5 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{product.name}</h1>
             <p className="mt-3 text-2xl font-semibold text-brand-700">{product.price || 'Liên hệ để biết giá'}</p>

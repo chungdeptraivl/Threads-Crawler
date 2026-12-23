@@ -13,6 +13,8 @@ type StatusFilter = 'all' | 'todo' | 'analyzed' | 'published';
 type Sort = 'newest' | 'oldest' | 'score';
 const UNCATEGORIZED = '__none__';
 
+const TRASH_HINT = 'Sản phẩm đã xóa: không hiện trên shop, không tự đăng và không bị cào lại';
+
 export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sheetUrl: string }) {
   const toast = useToast();
   const [all, setPosts] = useState(initialAll);
@@ -180,16 +182,17 @@ export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sh
 
   return (
     <div className="space-y-4 md:space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 md:items-end md:gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">{trash ? 'Thùng rác' : 'Kho bài đăng'}</h1>
-          <p className={`mt-1 text-sm text-ink-soft ${trash ? '' : 'max-md:hidden'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 md:items-end md:gap-4">
+        <div className="max-md:flex-1">
+          <h1 className="whitespace-nowrap text-xl font-semibold tracking-tight max-[359px]:text-base md:text-2xl">{trash ? 'Thùng rác' : 'Kho bài đăng'}</h1>
+          <p className="mt-1 text-sm text-ink-soft max-md:hidden">
             {trash
-              ? 'Sản phẩm đã xóa: không hiện trên shop, không tự đăng và không bị cào lại'
+              ? TRASH_HINT
               : 'Bài thu thập tự động từ Threads mỗi 2 tiếng · ảnh/video lưu trên Google Drive'}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        {/* On phones the buttons sit beside the title, and the AI action takes its own full-width row. */}
+        <div className="flex flex-wrap gap-2 max-md:contents">
           <Button className="max-md:px-3" onClick={() => switchView(!trash)} aria-label={trash ? 'Đóng thùng rác' : `Thùng rác (${deletedCount})`}>
             {trash ? <X className="size-4" /> : <Trash2 className="size-4" />}
             {trash ? (
@@ -217,16 +220,17 @@ export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sh
             <FileSpreadsheet className="size-4 text-emerald-600" /> Google Sheet
           </a>
           {bulk ? (
-            <Button variant="secondary" onClick={() => (stopRef.current = true)}>
+            <Button variant="secondary" onClick={() => (stopRef.current = true)} className="max-md:w-full">
               <Square className="size-3.5 fill-current" /> Dừng ({bulk.done}/{bulk.total})
             </Button>
           ) : trash ? null : (
-            <Button variant="primary" onClick={analyzeAll} disabled={todo.length === 0} className={todo.length === 0 ? 'max-md:hidden' : ''}>
+            <Button variant="primary" onClick={analyzeAll} disabled={todo.length === 0} className={todo.length === 0 ? 'max-md:hidden' : 'max-md:w-full'}>
               <Sparkles className="size-4" />
               {todo.length > 0 ? `AI phân tích ${todo.length} bài` : 'Đã phân tích hết'}
             </Button>
           )}
         </div>
+        {trash && <p className="w-full text-sm text-ink-soft md:hidden">{TRASH_HINT}</p>}
       </div>
 
       {bulk && (

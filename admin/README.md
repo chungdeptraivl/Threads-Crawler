@@ -79,3 +79,11 @@ App ở chế độ Development vẫn đăng được cho tài khoản Threads T
    và lưu link bài vào sheet CONTENT. Đóng trang giữa chừng không sao: mở lại sẽ tiếp tục.
 
 Giới hạn của Threads: caption ≤ 500 ký tự, tối đa 20 ảnh/video, video ≤ 5 phút / 1 GB, 250 bài / 24 giờ.
+
+## Theme và lịch đăng theo ngày lễ
+
+- Danh sách ngày lễ, màu sắc, câu chữ: `src/lib/holidays.ts` (Tết và Trung thu tự tính theo âm lịch Việt Nam).
+- Trang shop tự đổi theme trong 10 ngày trước và sau lễ; hai lễ gần nhau thì lấy lễ gần ngày hiện tại nhất. Sản phẩm hợp lễ được đưa lên đầu.
+- Tự động đăng ưu tiên sản phẩm hợp lễ trong 10 ngày trước lễ và đúng ngày lễ. Sản phẩm dành cho lễ còn cách 11-45 ngày được để lại sau cùng.
+- Sản phẩm hợp lễ nào là theo nhóm Tin nổi bật (AI phân loại, sửa được ở trang sản phẩm).
+- Xem trước theme ngày khác trên máy: chạy với biến môi trường `SHOP_TODAY=2027-02-02`. Không đặt biến này trên Vercel.

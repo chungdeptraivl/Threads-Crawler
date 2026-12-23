@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { MessageCircle } from 'lucide-react';
-import { getShop } from '@/lib/server/shop';
+import { FairyLights, themeVars } from '@/components/shop/holiday-decor';
+import { activeHolidays } from '@/lib/holidays';
+import { getShop, shopNow } from '@/lib/server/shop';
 
 function siteUrl(): URL {
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
@@ -20,14 +22,15 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ShopLayout({ children }: LayoutProps<'/shop'>) {
   const { settings } = await getShop();
+  const holiday = activeHolidays(shopNow().today)[0]?.holiday;
   const profile = settings.contact ? `https://www.threads.com/@${settings.contact}` : '';
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="min-h-screen bg-canvas" style={holiday && themeVars(holiday)}>
       <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link href="/shop" className="flex min-w-0 items-center gap-2.5">
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-sm font-bold text-white">
-              {settings.name.replace(/^@/, '').slice(0, 1).toUpperCase()}
+              {holiday ? holiday.emoji : settings.name.replace(/^@/, '').slice(0, 1).toUpperCase()}
             </span>
             <span className="truncate text-[17px] font-semibold tracking-tight">{settings.name}</span>
           </Link>
@@ -43,6 +46,7 @@ export default async function ShopLayout({ children }: LayoutProps<'/shop'>) {
             </a>
           )}
         </div>
+        {holiday && <FairyLights holiday={holiday} />}
       </header>
       <main className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">{children}</main>
       <footer className="border-t border-line py-8 text-center text-sm text-ink-faint">

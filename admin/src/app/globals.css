@@ -17,6 +17,9 @@
   --color-brand-600: #c05a33;
   --color-brand-700: #9c4526;
 
+  /* Shop buy button; holiday themes recolour it. */
+  --color-cta: #1f1b16;
+
   --shadow-card: 0 1px 2px rgb(31 27 22 / 0.04), 0 4px 16px rgb(31 27 22 / 0.06);
   --shadow-lift: 0 2px 4px rgb(31 27 22 / 0.06), 0 12px 32px rgb(31 27 22 / 0.12);
 }
@@ -63,4 +66,34 @@ html {
 }
 .scrollbar-none::-webkit-scrollbar {
   display: none;
+}
+
+/* Holiday themes of the shop (components/shop/holiday-decor.tsx) */
+.holiday-light {
+  background: var(--light);
+  box-shadow: 0 2px 8px 1px var(--light);
+  animation: holiday-blink 1.8s ease-in-out infinite;
+}
+.holiday-fall {
+  opacity: 0.6;
+  animation: holiday-fall 12s linear infinite;
+}
+@keyframes holiday-blink {
+  50% {
+    opacity: 0.35;
+    box-shadow: none;
+  }
+}
+@keyframes holiday-fall {
+  to {
+    transform: translate(28px, 640px) rotate(200deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .holiday-light {
+    animation: none;
+  }
+  .holiday-fall {
+    display: none;
+  }
 }

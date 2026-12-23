@@ -1,10 +1,11 @@
 'use client';
 
-import { AlertCircle, CalendarClock, CheckCircle2, Clock, EyeOff, ImageOff, Plus, RotateCcw, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import { AlertCircle, CalendarClock, CheckCircle2, Clock, EyeOff, ImageOff, PartyPopper, Plus, RotateCcw, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { api, mediaUrl } from '@/lib/format';
+import { activeHolidays, comingHolidays, forHoliday, HOLIDAY_WINDOW_DAYS, holidayPriority, holidaysAround } from '@/lib/holidays';
 import {
   MAX_SLOTS,
   parseSlots,
@@ -37,6 +38,16 @@ function dayLabel(date: string, today: string): string {
   return diff === 0 ? `Hôm nay · ${base}` : diff === 1 ? `Ngày mai · ${base}` : base;
 }
 
+/** The coming holiday this product was moved up for, if any. */
+function holidayFor(post: Post, date: string): string {
+  const tags = post.content?.highlights ?? [];
+  const hit = comingHolidays(date)
+    .map((o) => ({ ...o, priority: holidayPriority(tags, [o]) }))
+    .sort((a, b) => b.priority - a.priority)
+    .find((o) => o.priority > 0);
+  return hit ? `${hit.holiday.emoji} ${hit.holiday.label}` : '';
+}
+
 interface Props {
   posts: Post[];
   config: ScheduleConfig;
@@ -63,6 +74,9 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
   const plan = useMemo(() => planUpcoming(posts, cfg, doneSet, now, validSlots.length * 7), [posts, cfg.slots.join(), order, doneSet, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const excluded = posts.filter((p) => p.content?.queue === 'SKIP' || p.content?.queue === 'FAILED');
   const aiFit = validSlots.map((_, i) => queue.filter((p) => preferredSlotIndex(p, validSlots) === i).length);
+  const themed = activeHolidays(now.date)[0]?.holiday;
+  const comingUp = holidaysAround(now.date, 0, 366).slice(0, 4);
+  const queueTags = queue.map((p) => ({ highlights: p.content?.highlights ?? [] }));
   const history = Object.entries(done)
     .sort((a, b) => b[0].localeCompare(a[0]))
     .slice(0, 9);
@@ -108,7 +122,7 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
         <div>
           <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Lịch đăng tự động</h1>
           <p className="mt-1 text-sm text-ink-soft max-md:hidden">
-            Mỗi ngày đăng {validSlots.length} bài theo khung giờ, ưu tiên bài có giờ AI gợi ý khớp khung · giờ Việt Nam
+            Mỗi ngày đăng {validSlots.length} bài theo khung giờ, ưu tiên đồ hợp ngày lễ sắp tới, rồi tới bài có giờ AI gợi ý khớp khung · giờ Việt Nam
           </p>
         </div>
         <Link href="/stats" className="text-sm font-medium text-brand-700 hover:underline max-md:hidden">
@@ -147,6 +161,27 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
                 <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-all ${enabled ? 'left-[22px]' : 'left-0.5'}`} />
               </button>
             </div>
+          </Card>
+
+          <Card className="order-4">
+            <CardHeader title="Ngày lễ sắp tới" icon={<PartyPopper className="size-4 text-brand-600" />} />
+            <ul className="divide-y divide-line text-sm">
+              {comingUp.map(({ holiday, date, days }) => (
+                <li key={holiday.id} className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
+                  <span aria-hidden className="text-xl">{holiday.emoji}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">{holiday.label}</div>
+                    <div className="text-xs text-ink-faint">
+                      {date.slice(8, 10)}/{date.slice(5, 7)} · {days === 0 ? 'hôm nay' : `còn ${days} ngày`} · {forHoliday(queueTags, holiday).length} mẫu chờ đăng
+                    </div>
+                  </div>
+                  {holiday === themed ? <Chip tone="green">Theme đang chạy</Chip> : days <= HOLIDAY_WINDOW_DAYS && <Chip tone="amber">Kế tiếp</Chip>}
+                </li>
+              ))}
+            </ul>
+            <p className="border-t border-line px-4 py-3 text-xs text-ink-faint sm:px-5">
+              Shop tự đổi theme trong {HOLIDAY_WINDOW_DAYS} ngày trước và sau mỗi lễ. Đồ hợp lễ tự được đăng trước trong {HOLIDAY_WINDOW_DAYS} ngày cuối tới ngày lễ.
+            </p>
           </Card>
 
           <CollapsibleCard className="order-4" title="Khung giờ mỗi ngày" icon={<Clock className="size-4 text-brand-600" />}>
@@ -273,8 +308,9 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
                                   {s.post.content?.productName || s.post.caption.split('\n')[0] || 'Bài không có chữ'}
                                 </Link>
                                 <div className="mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-ink-faint sm:flex-wrap">
-                                  {s.post.content?.category && <Chip tone="brand">{s.post.content.category}</Chip>}
-                                  {s.post.content?.score != null && <Chip tone={scoreTone(s.post.content.score)} className="max-[374px]:hidden">{s.post.content.score}/10</Chip>}
+                                  {holidayFor(s.post, s.date) && <Chip tone="green">{holidayFor(s.post, s.date)}</Chip>}
+                                  {s.post.content?.category && <Chip tone="brand" className={holidayFor(s.post, s.date) ? 'max-sm:hidden' : ''}>{s.post.content.category}</Chip>}
+                                  {s.post.content?.score != null && <Chip tone={scoreTone(s.post.content.score)} className={holidayFor(s.post, s.date) ? 'max-sm:hidden' : 'max-[374px]:hidden'}>{s.post.content.score}/10</Chip>}
                                   {s.matchesAi ? (
                                     <span className="hidden items-center gap-1 text-emerald-700 sm:inline-flex">
                                       <CheckCircle2 className="size-3.5" /> đúng giờ AI gợi ý

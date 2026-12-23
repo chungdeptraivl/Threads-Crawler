@@ -1,4 +1,5 @@
 // Auto-post scheduling logic (pure, client-safe): used by the cron job and the schedule page.
+import { comingHolidays, holidayPriority } from './holidays';
 import type { Post } from './types';
 
 export type QueueOrder = 'score' | 'newest' | 'oldest';
@@ -82,9 +83,16 @@ export function sortQueue(posts: Post[], order: QueueOrder): Post[] {
   });
 }
 
-/** Prefers the first queued post whose AI-suggested time falls in this slot; otherwise the next in line. */
-export function pickForSlot(queue: Post[], slotIndex: number, slots: string[]): Post | undefined {
-  return queue.find((p) => preferredSlotIndex(p, slots) === slotIndex) ?? queue[0];
+/**
+ * Products for the nearest coming holiday go first (see holidayPriority). Among equals, prefers the first
+ * queued post whose AI-suggested time falls in this slot; otherwise the next in line.
+ */
+export function pickForSlot(queue: Post[], slotIndex: number, slots: string[], date: string): Post | undefined {
+  const coming = comingHolidays(date);
+  const priorities = queue.map((p) => holidayPriority(p.content?.highlights ?? [], coming));
+  const top = Math.max(...priorities);
+  const best = queue.filter((_, i) => priorities[i] === top);
+  return best.find((p) => preferredSlotIndex(p, slots) === slotIndex) ?? best[0];
 }
 
 export interface VnNow {
@@ -136,7 +144,7 @@ export function planUpcoming(posts: Post[], cfg: ScheduleConfig, done: ReadonlyS
       const key = slotKey(date, time);
       if (done.has(key)) continue;
       if (day === 0 && toMinutes(time) + SLOT_GRACE_MINUTES < now.minutes) continue;
-      const post = pickForSlot(queue, i, cfg.slots) ?? null;
+      const post = pickForSlot(queue, i, cfg.slots, date) ?? null;
       if (post) queue.splice(queue.indexOf(post), 1);
       out.push({ key, date, time, slotIndex: i, post, matchesAi: post ? preferredSlotIndex(post, cfg.slots) === i : false });
       if (!post) return out;

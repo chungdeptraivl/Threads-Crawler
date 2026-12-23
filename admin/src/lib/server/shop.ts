@@ -1,5 +1,6 @@
 import 'server-only';
 import { unstable_cache } from 'next/cache';
+import { vnNow } from '@/lib/schedule';
 import { shopMediaSignature } from '@/lib/sign';
 import type { Post } from '@/lib/types';
 import { env } from './env';
@@ -24,6 +25,8 @@ export interface ShopProduct {
   description: string;
   sellingPoints: string[];
   tags: string[];
+  /** Highlight group ids; the holiday ones decide what the shop puts first (lib/holidays.ts). */
+  highlights: string[];
   media: ShopMedia[];
   /** The product's post on the shop's own Threads account, if it was published there. */
   permalink: string;
@@ -113,6 +116,7 @@ async function toProduct(p: Post, secret: string): Promise<ShopProduct | null> {
     description: descriptionOf(c.caption),
     sellingPoints: c.sellingPoints,
     tags: c.tags,
+    highlights: c.highlights,
     media,
     permalink: c.publishStatus === 'PUBLISHED' ? c.threadsPermalink : '',
     postedAt: p.postedAt,
@@ -130,4 +134,11 @@ async function loadShop(): Promise<{ settings: ShopSettings; products: ShopProdu
 }
 
 /** Shop data, cached for 5 minutes so visitors don't hit the Sheets API on every page view. */
-export const getShop = unstable_cache(loadShop, ['shop-data-v1'], { revalidate: 300, tags: [SHOP_TAG] });
+export const getShop = unstable_cache(loadShop, ['shop-data-v2'], { revalidate: 300, tags: [SHOP_TAG] });
+
+/** The shop's "now". SHOP_TODAY=YYYY-MM-DD previews another day's holiday theme (local use only). */
+export function shopNow(): { today: string; now: number } {
+  const preview = process.env.SHOP_TODAY;
+  if (preview && /^\d{4}-\d{2}-\d{2}$/.test(preview)) return { today: preview, now: Date.parse(`${preview}T09:00:00+07:00`) };
+  return { today: vnNow().date, now: Date.now() };
+}

@@ -140,7 +140,7 @@ export async function runAutopost(origin: string): Promise<AutopostReport> {
   const queue = sortQueue(posts, config.order);
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    const post = pickForSlot(queue, slot.index, config.slots);
+    const post = pickForSlot(queue, slot.index, config.slots, now.date);
     if (!post) {
       await markSlot(done, slot.key, 'EMPTY');
       report.result = 'EMPTY';
