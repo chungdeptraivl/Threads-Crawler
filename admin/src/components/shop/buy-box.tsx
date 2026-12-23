@@ -43,7 +43,7 @@ export function BuyBox({ name, price, contact, permalink }: Props) {
       <button
         type="button"
         onClick={buy}
-        className="flex w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-4 text-base font-semibold text-white shadow-lift transition hover:bg-ink/90 active:scale-[0.99]"
+        className="hidden w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-4 md:flex text-base font-semibold text-white shadow-lift transition hover:bg-ink/90 active:scale-[0.99]"
       >
         <MessageCircle className="size-5" /> Mua hàng – nhắn shop qua Threads
       </button>
@@ -70,7 +70,7 @@ export function BuyBox({ name, price, contact, permalink }: Props) {
           <p className="flex gap-2">
             <Copy className="mt-0.5 size-4 shrink-0" />
             <span>
-              Bấm nút trên: tin nhắn đặt hàng được copy sẵn và Threads của shop sẽ mở ra. Bạn chỉ cần{' '}
+              Bấm Mua hàng: tin nhắn đặt hàng được copy sẵn và Threads của shop sẽ mở ra. Bạn chỉ cần{' '}
               {permalink ? 'trả lời bài đăng' : 'bấm Nhắn tin'} và dán vào.
             </span>
           </p>

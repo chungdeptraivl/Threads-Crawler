@@ -1,6 +1,6 @@
 'use client';
 
-import { Sparkle } from 'lucide-react';
+import { ChevronDown, Sparkle } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '@/lib/format';
 import { HIGHLIGHT_GROUPS, HIGHLIGHTS } from '@/lib/highlights';
@@ -12,6 +12,7 @@ export function HighlightPicker({ postId, initial }: { postId: string; initial: 
   const toast = useToast();
   const [ids, setIds] = useState(initial);
   const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
 
   async function toggle(id: string) {
     const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
@@ -33,13 +34,14 @@ export function HighlightPicker({ postId, initial }: { postId: string; initial: 
 
   return (
     <div className="space-y-2.5 rounded-xl border border-line px-3.5 py-3">
-      <p className="flex items-center gap-1.5 text-sm font-medium">
-        <Sparkle className="size-4 text-brand-600" /> Nhóm Tin nổi bật Instagram
-        <span className="ml-auto text-xs font-normal text-ink-faint">{saving ? 'Đang lưu…' : 'bấm để chọn / bỏ'}</span>
-      </p>
-      {HIGHLIGHT_GROUPS.map((g) => (
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-1.5 text-left text-sm font-medium">
+        <Sparkle className="size-4 text-brand-600" /> Nhóm Tin nổi bật
+        <span className="ml-auto text-xs font-normal text-ink-faint">{saving ? 'Đang lưu…' : `${ids.length} nhóm`}</span>
+        <ChevronDown className={`size-4 text-ink-faint transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && HIGHLIGHT_GROUPS.map((g) => (
         <div key={g.id} className="flex flex-wrap items-center gap-1.5">
-          <span className="w-20 shrink-0 text-xs text-ink-faint">{g.label}</span>
+          <span className="w-full shrink-0 text-xs sm:w-20 text-ink-faint">{g.label}</span>
           {HIGHLIGHTS.filter((h) => h.group === g.id).map((h) => {
             const on = ids.includes(h.id);
             return (
@@ -47,7 +49,7 @@ export function HighlightPicker({ postId, initial }: { postId: string; initial: 
                 key={h.id}
                 type="button"
                 onClick={() => toggle(h.id)}
-                className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                className={`rounded-full px-3 py-2 text-xs md:px-2.5 md:py-1 font-medium transition ${
                   on ? 'bg-ink text-white' : 'bg-canvas text-ink-soft ring-1 ring-line hover:text-ink'
                 }`}
               >

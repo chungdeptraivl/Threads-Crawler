@@ -34,8 +34,8 @@ export default async function ShopPage({ searchParams }: PageProps<'/shop'>) {
 
   return (
     <>
-      <section className="py-10 text-center sm:py-14">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{settings.name}</h1>
+      <section className="py-6 text-center sm:py-14">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">{settings.name}</h1>
         <p className="mx-auto mt-3 max-w-xl text-ink-soft">{settings.tagline}</p>
         <form action="/shop" className="mx-auto mt-6 flex max-w-md items-center gap-2 rounded-full border border-line bg-surface px-4 py-2.5 shadow-card focus-within:border-ink/30">
           <Search className="size-4 shrink-0 text-ink-faint" />

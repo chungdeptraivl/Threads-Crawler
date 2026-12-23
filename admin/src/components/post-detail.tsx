@@ -38,7 +38,7 @@ import { HighlightPicker } from './highlight-picker';
 import { InstagramPanel, type IgOptions } from './instagram-panel';
 import { ShopToggle } from './shop-toggle';
 import { useToast } from './toast';
-import { Button, Card, CardHeader, Chip, CopyButton, scoreTone } from './ui';
+import { Button, Card, CardHeader, Chip, CollapsibleCard, CopyButton, scoreTone } from './ui';
 
 export function PostDetail({
   post,
@@ -180,30 +180,33 @@ export function PostDetail({
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-ink-soft hover:text-ink">
+    <div className="space-y-4 md:space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <Link href="/" className="inline-flex h-9 items-center gap-1.5 text-sm text-ink-soft hover:text-ink">
           <ArrowLeft className="size-4" /> Kho bài đăng
         </Link>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
+        <Button size="sm" variant="danger" className="md:order-last" loading={busy === 'delete'} disabled={busy !== ''} onClick={remove}>
+          <Trash2 className="size-3.5" /> Xóa
+        </Button>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft max-md:w-full md:ml-auto">
           <ShopToggle postId={post.postId} hidden={shop.hidden} listed={shop.listed} />
-          <span>{pageLabel(post.pageUsername)}</span>·<span>{formatDateTime(post.postedAt)}</span>
+          <span className="max-md:hidden">
+            {pageLabel(post.pageUsername)} · {formatDateTime(post.postedAt)}
+          </span>
           {post.postUrl && (
-            <a href={post.postUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-700 hover:underline">
+            <a href={post.postUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-700 hover:underline max-md:ml-auto max-md:py-2">
               Bài gốc <ExternalLink className="size-3.5" />
             </a>
           )}
-          <Button size="sm" variant="danger" loading={busy === 'delete'} disabled={busy !== ''} onClick={remove}>
-            <Trash2 className="size-3.5" /> Xóa
-          </Button>
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-12">
+      {/* On phones both columns dissolve into one list, ordered by what is used most. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
         {/* Gallery */}
-        <div className="space-y-3 lg:col-span-7">
-          <Card className="overflow-hidden">
-            <div className="relative grid aspect-[4/5] max-h-[78vh] w-full place-items-center bg-[#16130f]">
+        <div className="contents lg:col-span-7 lg:block lg:space-y-3">
+          <Card className="order-1 overflow-hidden">
+            <div className="relative grid aspect-[4/5] max-h-[56vh] lg:max-h-[78vh] w-full place-items-center bg-[#16130f]">
               {current?.driveId ? (
                 current.kind === 'video' ? (
                   <video key={current.driveId} src={mediaUrl(current.driveId)} controls playsInline className="max-h-full max-w-full" />
@@ -228,10 +231,10 @@ export function PostDetail({
           </Card>
 
           {post.media.length > 0 && (
-            <div>
-              <div className="mb-2 flex items-center justify-between text-xs text-ink-soft">
-                <span>Bấm ảnh để xem · tick ô để chọn đăng lên Threads</span>
-                <span className="flex gap-3">
+            <div className="order-1">
+              <div className="mb-1 flex items-center justify-between gap-3 text-xs text-ink-soft">
+                <span>Tick ảnh muốn đăng</span>
+                <span className="flex shrink-0 gap-4 *:py-1.5">
                   <button className="hover:text-ink" onClick={() => setSelected(stored.map((m) => m.driveId as string).slice(0, THREADS_CAROUSEL_MAX))}>
                     Chọn tất cả
                   </button>
@@ -261,12 +264,12 @@ export function PostDetail({
                         <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px] text-white">video</span>
                       )}
                       {m.driveId && (
-                        <label className="absolute right-1 top-1 grid size-5 cursor-pointer place-items-center rounded bg-white/90 shadow">
+                        <label className="absolute right-0.5 top-0.5 grid size-7 cursor-pointer place-items-center rounded bg-white/90 shadow lg:right-1 lg:top-1 lg:size-5">
                           <input
                             type="checkbox"
                             checked={isSelected}
                             onChange={() => toggle(m.driveId as string)}
-                            className="size-3.5 accent-[var(--color-brand-600)]"
+                            className="size-4.5 accent-[var(--color-brand-600)] lg:size-3.5"
                           />
                         </label>
                       )}
@@ -277,26 +280,26 @@ export function PostDetail({
             </div>
           )}
 
-          <Card>
-            <CardHeader
+          <CollapsibleCard
+              className="order-5"
               title="Caption gốc"
               icon={<FileText className="size-4 text-ink-faint" />}
               actions={<CopyButton text={post.caption} />}
-            />
+          >
             <p className="whitespace-pre-wrap px-5 py-4 text-sm leading-relaxed">{post.caption || '(không có caption)'}</p>
             <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3 text-xs text-ink-faint">
               <span>{MEDIA_TYPE_LABEL[post.mediaType] ?? post.mediaType}</span>·<span>{post.mediaCount} ảnh/video</span>·
               <span>Thu thập {formatDateTime(post.crawledAt)}</span>
             </div>
-          </Card>
+          </CollapsibleCard>
         </div>
 
         {/* Right column */}
-        <div className="space-y-5 lg:col-span-5">
+        <div className="contents lg:col-span-5 lg:block lg:space-y-5">
           <ProductInfoCard key={content.analyzedAt} content={content} categories={categories} onSaved={setContent} />
 
-          <Card>
-            <CardHeader
+          <CollapsibleCard
+              className="order-4"
               title="Phân tích AI"
               icon={<Sparkles className="size-4 text-brand-600" />}
               actions={
@@ -305,7 +308,7 @@ export function PostDetail({
                   {analyzed ? 'Phân tích lại' : 'Phân tích bằng AI'}
                 </Button>
               }
-            />
+          >
             {analyzed ? (
               <div className="space-y-4 px-5 py-4 text-sm">
                 <div className="flex items-start justify-between gap-3">
@@ -350,18 +353,18 @@ export function PostDetail({
                 caption chuẩn Threads giúp tiếp cận người mua tốt hơn.
               </p>
             )}
-          </Card>
+          </CollapsibleCard>
 
-          <Card>
+          <Card className="order-3">
             <CardHeader title="Đăng lên Threads" icon={<Send className="size-4 text-brand-600" />} />
-            <div className="space-y-3 px-5 py-4">
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="ghost" onClick={() => setCaption(post.caption)}>
-                  Dùng caption gốc
+            <div className="space-y-3 px-4 py-4 sm:px-5">
+              <div className="flex flex-wrap gap-1 sm:gap-2">
+                <Button size="sm" variant="ghost" className="max-sm:px-2" onClick={() => setCaption(post.caption)}>
+                  Caption gốc
                 </Button>
                 {content.caption && (
-                  <Button size="sm" variant="ghost" onClick={() => setCaption(content.caption)}>
-                    Dùng caption AI
+                  <Button size="sm" variant="ghost" className="max-sm:px-2" onClick={() => setCaption(content.caption)}>
+                    Caption AI
                   </Button>
                 )}
                 <CopyButton text={caption} className="ml-auto" />
@@ -389,7 +392,7 @@ export function PostDetail({
                   onChange={(e) => setTopicTag(e.target.value)}
                   maxLength={50}
                   placeholder="Ví dụ: Thời trang nữ"
-                  className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand-500"
+                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand-500 md:h-9"
                 />
               </div>
 
@@ -404,11 +407,13 @@ export function PostDetail({
                 setOptions={setIgOptions}
                 caption={caption}
                 selected={selected}
+                hasVideo={stored.some((m) => m.kind === 'video' && selected.includes(m.driveId as string))}
               />
 
               <HighlightPicker key={content.analyzedAt} postId={post.postId} initial={content.highlights} />
 
-              <div className="flex flex-wrap gap-2 pt-1">
+              {/* Pinned to the bottom of the screen on phones. */}
+              <div className="flex gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-4 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:pt-3 max-md:backdrop-blur-md max-md:*:h-12 md:pt-1">
                 <Button variant="secondary" onClick={save} loading={busy === 'save'} disabled={!dirty}>
                   <Save className="size-4" /> Lưu nháp
                 </Button>
@@ -428,7 +433,7 @@ export function PostDetail({
                     href="/settings"
                     className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-ink px-4 text-sm font-medium text-white"
                   >
-                    Kết nối tài khoản Threads để đăng
+                    Kết nối Threads để đăng
                   </Link>
                 )}
               </div>
@@ -480,14 +485,14 @@ function ProductInfoCard({ content, categories, onSaved }: { content: PostConten
       <input
         value={form[key]}
         onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
-        className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand-500"
+        className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand-500 md:h-9"
         {...extra}
       />
     </label>
   );
 
   return (
-    <Card>
+    <Card className="order-2">
       <CardHeader
         title="Thông tin sản phẩm"
         icon={<Package className="size-4 text-brand-600" />}
@@ -497,7 +502,7 @@ function ProductInfoCard({ content, categories, onSaved }: { content: PostConten
           </Button>
         }
       />
-      <div className="space-y-3 px-5 py-4">
+      <div className="space-y-3 px-4 py-4 sm:px-5">
         {field('productName', 'Tên sản phẩm', { maxLength: 200 })}
         <div className="grid grid-cols-2 gap-3">
           {field('price', 'Giá', { maxLength: 80, placeholder: 'Ví dụ: 280k' })}
@@ -508,7 +513,7 @@ function ProductInfoCard({ content, categories, onSaved }: { content: PostConten
             <option key={c} value={c} />
           ))}
         </datalist>
-        {field('tags', 'Nhãn (cách nhau bằng dấu phẩy)')}
+        {field('tags', 'Nhãn (cách nhau dấu phẩy)')}
       </div>
     </Card>
   );

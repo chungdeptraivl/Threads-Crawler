@@ -103,7 +103,10 @@ export async function startInstagram(o: IgStartOptions): Promise<PostContent> {
   const errors: string[] = [];
 
   if (o.feed) {
-    const items = chosen.slice(0, IG_CAROUSEL_MAX);
+    // Instagram does not allow Reels inside a carousel, so a product with a video is posted as a Reel
+    // (its first video) instead of a photo post.
+    const video = chosen.find((m) => m.kind === 'video');
+    const items = video ? [video] : chosen.slice(0, IG_CAROUSEL_MAX);
     const feed: FeedState = { stage: 'container', items: [], container: null, error: '' };
     try {
       if (items.length === 1) {
@@ -118,12 +121,7 @@ export async function startInstagram(o: IgStartOptions): Promise<PostContent> {
         feed.stage = 'items';
         for (const m of items) {
           const url = await link(o.origin, m.driveId as string, m.kind, 'feed');
-          feed.items.push(
-            await createContainer(token, userId, {
-              is_carousel_item: 'true',
-              ...(m.kind === 'video' ? { media_type: 'VIDEO', video_url: url } : { image_url: url }),
-            }),
-          );
+          feed.items.push(await createContainer(token, userId, { is_carousel_item: 'true', image_url: url }));
         }
       }
     } catch (err) {

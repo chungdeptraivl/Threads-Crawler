@@ -73,19 +73,19 @@ export function PostCard({
             )}
             {hasVideo && (
               <Chip tone="dark">
-                <Film className="size-3" /> Video
+                <Film className="size-3" /> <span className="max-sm:sr-only">Video</span>
               </Chip>
             )}
           </div>
           {c?.score != null && (
             <Chip tone={scoreTone(c.score)} className="shadow-sm">
-              <Sparkles className="size-3" /> {c.score}/10
+              <Sparkles className="size-3 max-sm:hidden" /> {c.score}/10
             </Chip>
           )}
         </div>
         {c?.publishStatus === 'PUBLISHED' && (
           <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-emerald-600/90 px-3 py-1.5 text-xs font-medium text-white">
-            <CheckCircle2 className="size-3.5" /> Đã đăng lên Threads
+            <CheckCircle2 className="size-3.5" /> Đã đăng
           </div>
         )}
         {c?.publishStatus === 'PROCESSING' && (
@@ -95,17 +95,17 @@ export function PostCard({
         )}
       </div>
 
-      <div className="flex flex-1 flex-col gap-2.5 p-4">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-1 flex-col gap-1.5 p-2.5 sm:gap-2.5 sm:p-4">
+        <div className="hidden flex-wrap items-center gap-1.5 sm:flex">
           {c?.category ? <Chip tone="brand">{c.category}</Chip> : <Chip>Chưa phân loại</Chip>}
           <span className="text-xs text-ink-faint">
             {pageLabel(post.pageUsername)} · {timeAgo(post.postedAt)}
           </span>
         </div>
-        <h3 className="line-clamp-1 text-[15px] font-semibold">{title}</h3>
-        <p className="line-clamp-3 whitespace-pre-line text-sm leading-relaxed text-ink-soft">{c?.caption || post.caption}</p>
+        <h3 className="line-clamp-2 text-sm font-semibold leading-snug sm:line-clamp-1 sm:text-[15px]">{title}</h3>
+        <p className="line-clamp-3 hidden whitespace-pre-line sm:[display:-webkit-box] text-sm leading-relaxed text-ink-soft">{c?.caption || post.caption}</p>
         {c?.tags && c.tags.length > 0 && (
-          <div className="flex flex-wrap gap-1">
+          <div className="hidden flex-wrap gap-1 sm:flex">
             {c.tags.slice(0, 4).map((t) => (
               <span key={t} className="text-xs text-ink-faint">
                 #{t.replace(/\s+/g, '')}
@@ -130,7 +130,7 @@ export function PostCard({
             </button>
           ) : (
             <span className="flex items-center gap-1.5">
-              <CopyButton text={copyTarget} label={c?.caption ? 'Copy caption AI' : 'Copy caption'} />
+              <CopyButton text={copyTarget} label={c?.caption ? 'Copy caption AI' : 'Copy caption'} className="max-sm:hidden" />
               {onDelete && !selecting && (
                 <button
                   type="button"
@@ -141,7 +141,7 @@ export function PostCard({
                     e.stopPropagation();
                     onDelete();
                   }}
-                  className="grid size-8 place-items-center rounded-lg border border-line text-ink-faint hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                  className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-faint sm:border sm:border-line md:size-8 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
                 >
                   <Trash2 className="size-4" />
                 </button>

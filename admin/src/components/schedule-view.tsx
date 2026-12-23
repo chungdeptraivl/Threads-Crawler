@@ -17,7 +17,7 @@ import {
 } from '@/lib/schedule';
 import type { Post } from '@/lib/types';
 import { useToast } from './toast';
-import { Button, Card, CardHeader, Chip, scoreTone } from './ui';
+import { Button, Card, CardHeader, Chip, CollapsibleCard, scoreTone } from './ui';
 
 const RESULT_LABEL: Record<string, { text: string; tone: 'green' | 'amber' | 'red' | 'neutral' }> = {
   PUBLISHED: { text: 'Đã đăng', tone: 'green' },
@@ -52,6 +52,7 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
   const [slots, setSlots] = useState(config.slots);
   const [order, setOrder] = useState<QueueOrder>(config.order);
   const [busy, setBusy] = useState('');
+  const [wholeWeek, setWholeWeek] = useState(false);
   const now = useMemo(() => vnNow(), []);
 
   const validSlots = parseSlots(slots);
@@ -102,23 +103,24 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
   }, {});
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Lịch đăng tự động</h1>
-          <p className="mt-1 text-sm text-ink-soft">
+          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Lịch đăng tự động</h1>
+          <p className="mt-1 text-sm text-ink-soft max-md:hidden">
             Mỗi ngày đăng {validSlots.length} bài theo khung giờ, ưu tiên bài có giờ AI gợi ý khớp khung · giờ Việt Nam
           </p>
         </div>
-        <Link href="/stats" className="text-sm font-medium text-brand-700 hover:underline">
+        <Link href="/stats" className="text-sm font-medium text-brand-700 hover:underline max-md:hidden">
           Xem thống kê tần suất →
         </Link>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-12">
-        <div className="space-y-5 lg:col-span-4">
-          <Card>
-            <div className="flex items-center justify-between gap-4 px-5 py-4">
+      {/* On phones both columns dissolve into one list: switch, queue, plan, then settings. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
+        <div className="contents lg:col-span-4 lg:block lg:space-y-5">
+          <Card className="order-1">
+            <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5">
               <div>
                 <div className="font-semibold">{enabled ? 'Đang bật tự động đăng' : 'Tự động đăng đang tắt'}</div>
                 <div className="mt-0.5 text-xs text-ink-soft">
@@ -129,6 +131,7 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
                 type="button"
                 role="switch"
                 aria-checked={enabled}
+                aria-label="Tự động đăng"
                 disabled={busy === 'config'}
                 onClick={async () => {
                   const next = !enabled;
@@ -146,25 +149,25 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
             </div>
           </Card>
 
-          <Card>
-            <CardHeader title="Khung giờ mỗi ngày" icon={<Clock className="size-4 text-brand-600" />} />
-            <div className="space-y-3 px-5 py-4">
+          <CollapsibleCard className="order-4" title="Khung giờ mỗi ngày" icon={<Clock className="size-4 text-brand-600" />}>
+            <div className="space-y-3 px-4 py-4 sm:px-5">
               {slots.map((s, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <span className="w-14 text-xs text-ink-faint">Khung {i + 1}</span>
+                  <span className="w-14 text-xs text-ink-faint max-sm:hidden">Khung {i + 1}</span>
                   <input
                     type="time"
                     value={s}
                     onChange={(e) => setSlots((list) => list.map((x, k) => (k === i ? e.target.value : x)))}
-                    className="h-9 rounded-lg border border-line px-2 text-sm outline-none focus:border-brand-500"
+                    className="h-11 rounded-lg border border-line px-2 text-sm md:h-9 outline-none focus:border-brand-500"
                   />
                   <span className="flex-1 text-xs text-ink-faint">{aiFit[validSlots.indexOf(s)] ?? 0} bài AI gợi ý</span>
                   {slots.length > 1 && (
                     <button
                       type="button"
                       title="Xoá khung"
+                      aria-label="Xoá khung"
                       onClick={() => setSlots((list) => list.filter((_, k) => k !== i))}
-                      className="grid size-8 place-items-center rounded-lg text-ink-faint hover:bg-black/5 hover:text-red-600"
+                      className="grid size-10 place-items-center rounded-lg text-ink-faint hover:bg-black/5 md:size-8 hover:text-red-600"
                     >
                       <Trash2 className="size-4" />
                     </button>
@@ -175,7 +178,7 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
                 <button
                   type="button"
                   onClick={() => setSlots((list) => [...list, '17:30'])}
-                  className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"
+                  className="inline-flex h-10 items-center gap-1 text-sm text-brand-700 hover:underline"
                 >
                   <Plus className="size-4" /> Thêm khung giờ
                 </button>
@@ -185,7 +188,7 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
                 <select
                   value={order}
                   onChange={(e) => setOrder(e.target.value as QueueOrder)}
-                  className="mt-1 h-9 w-full rounded-lg border border-line px-2 text-sm outline-none focus:border-brand-500"
+                  className="mt-1 h-11 w-full rounded-lg md:h-9 border border-line px-2 text-sm outline-none focus:border-brand-500"
                 >
                   <option value="score">Điểm AI cao đăng trước</option>
                   <option value="newest">Bài mới thu thập đăng trước</option>
@@ -206,10 +209,9 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
                 với giờ AI gợi ý nhất.
               </p>
             </div>
-          </Card>
+          </CollapsibleCard>
 
-          <Card>
-            <CardHeader title="Kết quả các khung gần đây" icon={<CalendarClock className="size-4 text-brand-600" />} />
+          <CollapsibleCard className="order-5" title="Kết quả gần đây" icon={<CalendarClock className="size-4 text-brand-600" />}>
             {history.length === 0 ? (
               <p className="px-5 py-4 text-sm text-ink-soft">Chưa chạy khung nào.</p>
             ) : (
@@ -227,24 +229,24 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
                 })}
               </ul>
             )}
-          </Card>
+          </CollapsibleCard>
         </div>
 
-        <div className="space-y-5 lg:col-span-8">
-          <div className="grid grid-cols-3 gap-4">
-            <Mini label="Bài trong hàng đợi" value={queue.length} />
+        <div className="contents lg:col-span-8 lg:block lg:space-y-5">
+          <div className="order-2 grid grid-cols-3 gap-2 sm:gap-4">
+            <Mini label="Hàng đợi" value={queue.length} />
             <Mini label="Đủ đăng" value={validSlots.length ? `${Math.floor(queue.length / validSlots.length)} ngày` : '–'} />
             <Mini label="Đã loại / lỗi" value={excluded.length} />
           </div>
 
-          <Card>
+          <Card className="order-3">
             <CardHeader title="Lịch 7 ngày tới (dự kiến)" icon={<Sparkles className="size-4 text-brand-600" />} />
             {plan.length === 0 ? (
               <p className="px-5 py-6 text-sm text-ink-soft">Không có khung giờ nào.</p>
             ) : (
               <div className="divide-y divide-line">
-                {Object.entries(grouped).map(([date, items]) => (
-                  <div key={date} className="px-5 py-3">
+                {Object.entries(grouped).map(([date, items], day) => (
+                  <div key={date} className={`px-4 py-3 sm:px-5 ${day >= 2 && !wholeWeek ? 'max-lg:hidden' : ''}`}>
                     <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-faint">{dayLabel(date, now.date)}</div>
                     <div className="space-y-2">
                       {items.map((s) => (
@@ -270,17 +272,17 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
                                 <Link href={`/posts/${s.post.postId}`} className="line-clamp-1 text-sm font-medium hover:underline">
                                   {s.post.content?.productName || s.post.caption.split('\n')[0] || 'Bài không có chữ'}
                                 </Link>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-faint">
+                                <div className="mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-ink-faint sm:flex-wrap">
                                   {s.post.content?.category && <Chip tone="brand">{s.post.content.category}</Chip>}
-                                  {s.post.content?.score != null && <Chip tone={scoreTone(s.post.content.score)}>{s.post.content.score}/10</Chip>}
+                                  {s.post.content?.score != null && <Chip tone={scoreTone(s.post.content.score)} className="max-[374px]:hidden">{s.post.content.score}/10</Chip>}
                                   {s.matchesAi ? (
-                                    <span className="inline-flex items-center gap-1 text-emerald-700">
+                                    <span className="hidden items-center gap-1 text-emerald-700 sm:inline-flex">
                                       <CheckCircle2 className="size-3.5" /> đúng giờ AI gợi ý
                                     </span>
                                   ) : s.post.content?.analyzedAt ? (
-                                    <span>AI gợi ý: {s.post.content.bestTime.slice(0, 40)}</span>
+                                    <span className="max-sm:hidden">AI gợi ý: {s.post.content.bestTime.slice(0, 40)}</span>
                                   ) : (
-                                    <span>AI sẽ phân tích trước khi đăng</span>
+                                    <span className="max-sm:hidden">AI sẽ phân tích trước khi đăng</span>
                                   )}
                                 </div>
                               </div>
@@ -290,8 +292,9 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
                                 loading={busy === s.post.postId}
                                 onClick={() => setQueue(s.post as Post, 'SKIP')}
                                 title="Không tự đăng bài này"
+                                className="max-sm:px-2"
                               >
-                                <EyeOff className="size-3.5" /> Bỏ qua
+                                <EyeOff className="size-3.5 max-sm:hidden" /> Bỏ qua
                               </Button>
                             </>
                           ) : (
@@ -302,12 +305,17 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
                     </div>
                   </div>
                 ))}
+                {!wholeWeek && Object.keys(grouped).length > 2 && (
+                  <button type="button" onClick={() => setWholeWeek(true)} className="h-12 w-full text-sm font-medium text-brand-700 lg:hidden">
+                    Xem cả tuần
+                  </button>
+                )}
               </div>
             )}
           </Card>
 
           {excluded.length > 0 && (
-            <Card>
+            <Card className="order-3">
               <CardHeader title="Đã loại khỏi hàng đợi" icon={<EyeOff className="size-4 text-ink-faint" />} />
               <ul className="divide-y divide-line">
                 {excluded.map((p) => (
@@ -340,9 +348,9 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
 
 function Mini({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="rounded-2xl border border-line bg-surface px-4 py-3 shadow-card">
+    <div className="rounded-2xl border border-line bg-surface px-3 py-2.5 shadow-card sm:px-4 sm:py-3">
       <div className="text-xs text-ink-soft">{label}</div>
-      <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
+      <div className="mt-1 whitespace-nowrap text-lg font-semibold tabular-nums sm:text-xl">{value}</div>
     </div>
   );
 }

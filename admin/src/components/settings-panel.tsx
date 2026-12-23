@@ -26,8 +26,8 @@ export function SettingsPanel({ connection, redirectUri, origin, sheetUrl, gemin
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Kết nối</h1>
-        <p className="mt-1 text-sm text-ink-soft">Tài khoản Threads để đăng bài, AI và nguồn dữ liệu.</p>
+        <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Kết nối</h1>
+        <p className="mt-1 text-sm text-ink-soft max-md:hidden">Tài khoản Threads để đăng bài, AI và nguồn dữ liệu.</p>
       </div>
 
       {flash.connected && (
@@ -90,8 +90,8 @@ export function SettingsPanel({ connection, redirectUri, origin, sheetUrl, gemin
             </Banner>
           )}
 
-          <div className="rounded-xl bg-canvas px-4 py-3">
-            <div className="text-xs font-medium uppercase tracking-wide text-ink-faint">Redirect URI cho ứng dụng Meta</div>
+          <details className="rounded-xl bg-canvas px-4 py-3">
+            <summary className="cursor-pointer text-xs font-medium text-ink-soft">Redirect URI cho ứng dụng Meta</summary>
             <div className="mt-1 flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate text-[13px]">{redirectUri}</code>
               <CopyButton text={redirectUri} />
@@ -99,7 +99,7 @@ export function SettingsPanel({ connection, redirectUri, origin, sheetUrl, gemin
             <p className="mt-1.5 text-xs text-ink-faint">
               Dán vào Meta Developers → app → Use cases → Access the Threads API → Settings → Redirect Callback URLs.
             </p>
-          </div>
+          </details>
           {origin.includes('localhost') && (
             <Banner tone="amber">
               Bạn đang mở web trên máy (localhost). Threads cần tải ảnh từ địa chỉ công khai, nên hãy đăng bài từ bản web trên Vercel.

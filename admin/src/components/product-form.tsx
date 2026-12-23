@@ -99,21 +99,21 @@ export function ProductForm({ categories }: { categories: string[] }) {
         <ArrowLeft className="size-4" /> Kho bài đăng
       </Link>
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Thêm sản phẩm</h1>
+        <h1 className="text-xl font-semibold md:text-2xl tracking-tight">Thêm sản phẩm</h1>
         <p className="mt-1 text-sm text-ink-soft">
           Sản phẩm sẽ vào kho và hàng đợi tự đăng như bài cào về. Có ảnh thì sản phẩm hiện trên trang shop.
         </p>
       </div>
-      <Card className="space-y-4 p-5">
+      <Card className="space-y-4 p-4 sm:p-5">
         <Field label="Tên sản phẩm *">
-          <input required maxLength={200} value={form.productName} onChange={set('productName')} className={`${INPUT} h-10`} />
+          <input required maxLength={200} value={form.productName} onChange={set('productName')} className={`${INPUT} h-11 md:h-10`} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Giá">
-            <input maxLength={80} placeholder="Ví dụ: 280k" value={form.price} onChange={set('price')} className={`${INPUT} h-10`} />
+            <input maxLength={80} placeholder="Ví dụ: 280k" value={form.price} onChange={set('price')} className={`${INPUT} h-11 md:h-10`} />
           </Field>
           <Field label="Danh mục">
-            <input maxLength={80} list="categories" value={form.category} onChange={set('category')} className={`${INPUT} h-10`} />
+            <input maxLength={80} list="categories" value={form.category} onChange={set('category')} className={`${INPUT} h-11 md:h-10`} />
             <datalist id="categories">
               {categories.map((c) => (
                 <option key={c} value={c} />
@@ -137,7 +137,7 @@ export function ProductForm({ categories }: { categories: string[] }) {
                   aria-label={`Bỏ ảnh ${p.file.name}`}
                   disabled={progress !== ''}
                   onClick={() => setPhotos((list) => list.filter((x) => x !== p))}
-                  className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-black/60 text-white hover:bg-black"
+                  className="absolute right-1 top-1 grid size-8 place-items-center md:size-6 rounded-full bg-black/60 text-white hover:bg-black"
                 >
                   <X className="size-3.5" />
                 </button>
@@ -163,9 +163,11 @@ export function ProductForm({ categories }: { categories: string[] }) {
           </div>
         </div>
       </Card>
-      <Button type="submit" variant="primary" loading={progress !== ''} className="w-full">
-        {!progress && <Plus className="size-4" />} {progress || 'Thêm sản phẩm'}
-      </Button>
+      <div className="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:border-t max-md:border-line max-md:bg-surface/95 max-md:px-4 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:pt-3 max-md:backdrop-blur-md">
+        <Button type="submit" variant="primary" loading={progress !== ''} className="w-full max-md:h-12">
+          {!progress && <Plus className="size-4" />} {progress || 'Thêm sản phẩm'}
+        </Button>
+      </div>
     </form>
   );
 }

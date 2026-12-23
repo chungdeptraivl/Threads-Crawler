@@ -37,21 +37,21 @@ export function StatsView({ data }: { data: StatsData }) {
   const { kpi } = data;
   const weekTarget = data.perDay * 7;
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Thống kê tần suất</h1>
+          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Thống kê tần suất</h1>
           <p className="mt-1 text-sm text-ink-soft">30 ngày gần nhất · giờ Việt Nam</p>
         </div>
         <Link
           href="/schedule"
-          className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-canvas"
+          className="hidden h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-canvas md:inline-flex"
         >
           <CalendarClock className="size-4" /> Lịch đăng {data.enabled ? '· đang bật' : '· đang tắt'}
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <Tile icon={<Send className="size-4" />} label="Đã đăng 7 ngày qua" value={kpi.last7} hint={`Mục tiêu ${weekTarget} bài/tuần`} />
         <Tile icon={<Gauge className="size-4" />} label="Trung bình mỗi ngày" value={kpi.avgPerDay} hint={`${kpi.total30} bài trong 30 ngày`} />
         <Tile icon={<Zap className="size-4" />} label="Tỉ lệ đăng tự động" value={`${kpi.autoShare}%`} hint="Trên tổng số bài đã đăng" />
@@ -65,7 +65,7 @@ export function StatsView({ data }: { data: StatsData }) {
 
       <Card>
         <CardHeader title="Bài đã đăng lên Threads mỗi ngày" icon={<Send className="size-4 text-brand-600" />} />
-        <div className="px-5 py-4">
+        <div className="px-4 py-4 sm:px-5">
           <ColumnChart
             labels={data.days.map(short)}
             fullLabels={data.days.map(long)}
@@ -79,10 +79,10 @@ export function StatsView({ data }: { data: StatsData }) {
         </div>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
         <Card>
           <CardHeader title="Giờ đăng trong ngày" icon={<CalendarClock className="size-4 text-brand-600" />} />
-          <div className="px-5 py-4">
+          <div className="px-4 py-4 sm:px-5">
             <ColumnChart
               labels={data.hours.map((_, h) => `${h}h`)}
               fullLabels={data.hours.map((_, h) => `${h}:00 – ${h}:59`)}
@@ -95,7 +95,7 @@ export function StatsView({ data }: { data: StatsData }) {
         </Card>
         <Card>
           <CardHeader title="Theo danh mục" icon={<Layers className="size-4 text-brand-600" />} />
-          <div className="px-5 py-4">
+          <div className="px-4 py-4 sm:px-5">
             <BarList
               series={[
                 { name: 'Đã đăng', color: SERIES_COLORS[0] as string },
@@ -109,7 +109,7 @@ export function StatsView({ data }: { data: StatsData }) {
 
       <Card>
         <CardHeader title="Shop nguồn đăng bài mỗi ngày" icon={<Layers className="size-4 text-brand-600" />} />
-        <div className="px-5 py-4">
+        <div className="px-4 py-4 sm:px-5">
           <ColumnChart
             labels={data.days.map(short)}
             fullLabels={data.days.map(long)}
@@ -128,7 +128,33 @@ export function StatsView({ data }: { data: StatsData }) {
         {data.recent.length === 0 ? (
           <p className="px-5 py-6 text-sm text-ink-soft">Chưa có bài nào được đăng.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <ul className="divide-y divide-line md:hidden">
+            {data.recent.map((e, i) => (
+              <li key={i} className="flex items-center gap-3 px-4 py-3 text-sm">
+                {e.status === 'PUBLISHED' ? (
+                  <CheckCircle2 aria-label="Đã đăng" className="size-5 shrink-0 text-emerald-600" />
+                ) : (
+                  <AlertCircle aria-label="Lỗi" className="size-5 shrink-0 text-red-600" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <Link href={`/posts/${e.postId}`} className="line-clamp-1 font-medium">
+                    {data.titles[e.postId] ?? e.postId}
+                  </Link>
+                  <div className="text-xs text-ink-faint">
+                    {formatDateTime(e.timestamp)} · {e.source === 'AUTO' ? 'Tự động' : 'Thủ công'}
+                  </div>
+                  {e.status !== 'PUBLISHED' && e.message && <div className="line-clamp-2 text-xs text-red-700">{e.message}</div>}
+                </div>
+                {e.permalink && (
+                  <a href={e.permalink} target="_blank" rel="noreferrer" className="shrink-0 py-2 pl-2 font-medium text-brand-700">
+                    Xem
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="overflow-x-auto max-md:hidden">
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-ink-faint">
                 <tr>
@@ -175,6 +201,7 @@ export function StatsView({ data }: { data: StatsData }) {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Card>
     </div>
@@ -183,9 +210,9 @@ export function StatsView({ data }: { data: StatsData }) {
 
 function Tile({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: number | string; hint: string }) {
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+    <div className="rounded-2xl border border-line bg-surface p-3 shadow-card sm:p-4">
       <div className="flex items-center gap-2 text-xs font-medium text-ink-soft">
-        <span className="grid size-7 place-items-center rounded-lg bg-brand-50 text-brand-600">{icon}</span>
+        <span className="grid size-7 shrink-0 place-items-center max-sm:hidden rounded-lg bg-brand-50 text-brand-600">{icon}</span>
         {label}
       </div>
       <div className="mt-2 text-2xl font-semibold tabular-nums">{value}</div>

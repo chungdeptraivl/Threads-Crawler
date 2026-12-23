@@ -22,6 +22,8 @@ interface Props {
   setOptions: (o: IgOptions) => void;
   caption: string;
   selected: string[];
+  /** A video is among the selected media: the feed post becomes a Reel. */
+  hasVideo: boolean;
 }
 
 const STORY_LABEL: Record<string, string> = {
@@ -32,7 +34,7 @@ const STORY_LABEL: Record<string, string> = {
 };
 
 /** Instagram cross-post options and status, shown inside the publish card. */
-export function InstagramPanel({ postId, connection, content, setContent, options, setOptions, caption, selected }: Props) {
+export function InstagramPanel({ postId, connection, content, setContent, options, setOptions, caption, selected, hasVideo }: Props) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
 
@@ -64,7 +66,7 @@ export function InstagramPanel({ postId, connection, content, setContent, option
 
   async function postNow() {
     const again = content.igStatus === 'PUBLISHED';
-    const parts = [options.feed && 'bài đăng', options.story && 'story'].filter(Boolean).join(' + ');
+    const parts = [options.feed && (hasVideo ? 'Reel' : 'bài đăng'), options.story && 'story'].filter(Boolean).join(' + ');
     if (!window.confirm(`${again ? 'Bài này ĐÃ lên Instagram. Đăng thêm lần nữa' : 'Đăng'} ${parts} lên Instagram @${connection.username}?`)) return;
     setBusy(true);
     try {
@@ -90,7 +92,7 @@ export function InstagramPanel({ postId, connection, content, setContent, option
         </span>
         <label className="inline-flex cursor-pointer items-center gap-1.5">
           <input type="checkbox" className={box} checked={options.feed} onChange={(e) => setOptions({ ...options, feed: e.target.checked })} />
-          Bài đăng
+          {hasVideo ? 'Reel (video)' : 'Bài đăng'}
         </label>
         <label className="inline-flex cursor-pointer items-center gap-1.5">
           <input type="checkbox" className={box} checked={options.story} onChange={(e) => setOptions({ ...options, story: e.target.checked })} />
@@ -131,7 +133,10 @@ export function InstagramPanel({ postId, connection, content, setContent, option
         </p>
       )}
       <p className="text-xs text-ink-faint">
-        Ảnh được tự chỉnh sang khung 4:5 (bài) và 9:16 (story); tối đa 10 ảnh/bài, story lấy 3 ảnh đầu. Caption thêm hashtag từ tag sản phẩm.
+        {hasVideo
+          ? 'Có video nên Instagram sẽ đăng video đầu tiên thành Reel, không kèm ảnh; story lấy 3 ảnh đầu.'
+          : 'Ảnh được tự chỉnh sang khung 4:5 (bài) và 9:16 (story); tối đa 10 ảnh/bài, story lấy 3 ảnh đầu.'}{' '}
+        Caption thêm hashtag từ tag sản phẩm.
       </p>
     </div>
   );

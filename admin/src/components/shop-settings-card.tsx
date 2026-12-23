@@ -43,8 +43,8 @@ export function ShopSettingsCard({ shopUrl, initial }: Props) {
         title="Trang shop cho khách"
         icon={<Store className="size-4" />}
         actions={
-          <a href={shopUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">
-            Mở trang shop <ExternalLink className="size-3.5" />
+          <a href={shopUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap py-2 text-sm font-medium text-brand-700 hover:underline">
+            Mở<span className="max-sm:hidden"> trang shop</span> <ExternalLink className="size-3.5" />
           </a>
         }
       />
@@ -73,7 +73,7 @@ export function ShopSettingsCard({ shopUrl, initial }: Props) {
           </div>
           <span className="block text-xs text-ink-faint">Khách bấm “Mua hàng” sẽ được mở Threads của tài khoản này, kèm tin nhắn đặt hàng đã copy sẵn.</span>
         </label>
-        <Button onClick={save} disabled={busy}>
+        <Button onClick={save} disabled={busy} className="max-sm:w-full">
           {busy ? 'Đang lưu…' : 'Lưu trang shop'}
         </Button>
       </div>

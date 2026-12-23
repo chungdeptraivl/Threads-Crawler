@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckSquare, FileSpreadsheet, Plus, RotateCcw, Search, Send, Sparkles, Square, Star, Tags, Images, Trash2, X } from 'lucide-react';
+import { CheckSquare, FileSpreadsheet, Plus, RotateCcw, Search, Send, SlidersHorizontal, Sparkles, Square, Star, Tags, Images, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import { api, MEDIA_TYPE_LABEL } from '@/lib/format';
@@ -20,6 +20,7 @@ export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sh
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [working, setWorking] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const live = useMemo(() => all.filter((p) => !p.content?.deletedAt), [all]);
   const deletedCount = all.length - live.length;
   /** Everything below works on the current view: the live products, or the trash. */
@@ -30,6 +31,7 @@ export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sh
   const [status, setStatus] = useState<StatusFilter>('all');
   const [category, setCategory] = useState('all');
   const [sort, setSort] = useState<Sort>('newest');
+  const activeFilters = [shop, type, status].filter((v) => v !== 'all').length + (sort === 'newest' ? 0 : 1);
   const [bulk, setBulk] = useState<{ done: number; total: number; failed: number } | null>(null);
   const stopRef = useRef(false);
 
@@ -177,32 +179,40 @@ export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sh
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 md:items-end md:gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{trash ? 'Thùng rác' : 'Kho bài đăng'}</h1>
-          <p className="mt-1 text-sm text-ink-soft">
+          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">{trash ? 'Thùng rác' : 'Kho bài đăng'}</h1>
+          <p className={`mt-1 text-sm text-ink-soft ${trash ? '' : 'max-md:hidden'}`}>
             {trash
               ? 'Sản phẩm đã xóa: không hiện trên shop, không tự đăng và không bị cào lại'
               : 'Bài thu thập tự động từ Threads mỗi 2 tiếng · ảnh/video lưu trên Google Drive'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => switchView(!trash)}>
+          <Button className="max-md:px-3" onClick={() => switchView(!trash)} aria-label={trash ? 'Đóng thùng rác' : `Thùng rác (${deletedCount})`}>
             {trash ? <X className="size-4" /> : <Trash2 className="size-4" />}
-            {trash ? 'Đóng thùng rác' : `Thùng rác (${deletedCount})`}
+            {trash ? (
+              'Đóng'
+            ) : (
+              <span className={deletedCount === 0 ? 'max-md:hidden' : ''}>
+                <span className="max-md:hidden">Thùng rác </span>({deletedCount})
+              </span>
+            )}
           </Button>
           <Link
             href="/posts/new"
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-canvas"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm md:px-4 font-medium hover:bg-canvas"
           >
-            <Plus className="size-4 text-brand-600" /> Thêm sản phẩm
+            <Plus className="size-4 text-brand-600" /> <span>
+              Thêm<span className="max-md:hidden"> sản phẩm</span>
+            </span>
           </Link>
           <a
             href={sheetUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-canvas"
+            className="hidden h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-canvas md:inline-flex"
           >
             <FileSpreadsheet className="size-4 text-emerald-600" /> Google Sheet
           </a>
@@ -211,7 +221,7 @@ export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sh
               <Square className="size-3.5 fill-current" /> Dừng ({bulk.done}/{bulk.total})
             </Button>
           ) : trash ? null : (
-            <Button variant="primary" onClick={analyzeAll} disabled={todo.length === 0}>
+            <Button variant="primary" onClick={analyzeAll} disabled={todo.length === 0} className={todo.length === 0 ? 'max-md:hidden' : ''}>
               <Sparkles className="size-4" />
               {todo.length > 0 ? `AI phân tích ${todo.length} bài` : 'Đã phân tích hết'}
             </Button>
@@ -228,24 +238,35 @@ export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sh
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="hidden grid-cols-2 gap-4 md:grid lg:grid-cols-4">
         <Stat icon={<Images className="size-4" />} label="Tổng bài" value={stats.total} hint={`${stats.media} ảnh/video`} />
         <Stat icon={<Tags className="size-4" />} label="Đã phân tích AI" value={stats.analyzed} hint={`${stats.total - stats.analyzed} bài chưa phân tích`} />
         <Stat icon={<Star className="size-4" />} label="Tiềm năng cao" value={stats.hot} hint="Điểm AI từ 8/10" />
         <Stat icon={<Send className="size-4" />} label="Đã đăng Threads" value={stats.published} hint="Qua nút Đăng bài" />
       </div>
 
-      <div className="space-y-3 rounded-2xl border border-line bg-surface p-3 shadow-card">
+      <div className="space-y-3 md:rounded-2xl md:border md:border-line md:bg-surface md:p-3 md:shadow-card">
         <div className="flex flex-wrap gap-2">
-          <label className="relative min-w-56 flex-1">
+          <label className="relative min-w-0 flex-1 md:min-w-56">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm theo caption, sản phẩm, nhãn…"
-              className="h-10 w-full rounded-lg border border-line bg-canvas/60 pl-9 pr-3 text-sm outline-none focus:border-brand-500 focus:bg-white"
+              placeholder="Tìm sản phẩm…"
+              className="h-11 w-full rounded-lg border border-line bg-surface md:h-10 md:bg-canvas/60 pl-9 pr-3 text-sm outline-none focus:border-brand-500 focus:bg-white"
             />
           </label>
+          <button
+            type="button"
+            aria-expanded={showFilters}
+            onClick={() => setShowFilters(!showFilters)}
+            className={`flex h-11 items-center gap-1.5 rounded-lg border bg-surface px-3.5 text-sm font-medium md:hidden ${
+              showFilters || activeFilters > 0 ? 'border-brand-500 text-brand-700' : 'border-line'
+            }`}
+          >
+            <SlidersHorizontal className="size-4" /> Lọc{activeFilters > 0 && ` (${activeFilters})`}
+          </button>
+          <div className={`w-full grid-cols-2 gap-2 md:contents ${showFilters ? 'grid' : 'hidden'}`}>
           <Select value={shop} onChange={setShop} options={[['all', 'Tất cả shop'], ...shops.map((s) => [s, pageLabel(s)] as [string, string])]} />
           <Select
             value={type}
@@ -271,8 +292,9 @@ export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sh
               ['score', 'Điểm AI cao'],
             ]}
           />
+          </div>
         </div>
-        <div className="scrollbar-thin flex gap-2 overflow-x-auto pb-1">
+        <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
           <CategoryChip active={category === 'all'} onClick={() => setCategory('all')} label="Tất cả" count={base.length} />
           {categories.map(([c, n]) => (
             <CategoryChip
@@ -289,16 +311,18 @@ export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sh
 
       <div
         className={`flex min-h-10 flex-wrap items-center gap-2 text-sm ${
-          selecting ? 'sticky top-20 z-30 rounded-xl border border-line bg-surface p-2.5 shadow-lift' : ''
+          selecting
+            ? 'z-50 border-line bg-surface p-2.5 shadow-lift max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:mb-0! max-md:border-t max-md:px-4 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:sticky md:top-20 md:z-30 md:rounded-xl md:border'
+            : 'justify-between'
         }`}
       >
         {selecting ? (
           <>
             <span className="px-1 font-medium">Đã chọn {chosen.length}</span>
             <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(visible.map((p) => p.postId)))}>
-              Chọn tất cả {visible.length} bài đang hiện
+              Chọn tất cả ({visible.length})
             </Button>
-            <span className="ml-auto flex gap-2">
+            <span className="ml-auto flex gap-2 max-md:w-full max-md:*:h-11 max-md:*:flex-1">
               <Button size="sm" onClick={stopSelecting}>
                 Hủy
               </Button>
@@ -315,9 +339,12 @@ export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sh
           </>
         ) : (
           visible.length > 0 && (
-            <Button size="sm" onClick={() => setSelecting(true)}>
-              <CheckSquare className="size-3.5" /> Chọn nhiều
-            </Button>
+            <>
+              <span className="text-ink-soft">{visible.length} sản phẩm</span>
+              <Button size="sm" onClick={() => setSelecting(true)}>
+                <CheckSquare className="size-3.5" /> Chọn nhiều
+              </Button>
+            </>
           )
         )}
       </div>
@@ -327,7 +354,7 @@ export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sh
           {trash && posts.length === 0 ? 'Thùng rác trống.' : 'Không có bài nào khớp bộ lọc.'}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
           {visible.map((p) => (
             <PostCard
               key={p.postId}
@@ -362,7 +389,7 @@ function Select({ value, onChange, options }: { value: string; onChange: (v: str
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="h-10 rounded-lg border border-line bg-canvas/60 px-3 text-sm outline-none focus:border-brand-500"
+      className="h-11 min-w-0 rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-brand-500 md:h-10 md:bg-canvas/60"
     >
       {options.map(([v, l]) => (
         <option key={v} value={v}>
@@ -378,8 +405,8 @@ function CategoryChip({ active, onClick, label, count, muted }: { active: boolea
     <button
       type="button"
       onClick={onClick}
-      className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors ${
-        active ? 'border-ink bg-ink text-white' : `border-line bg-canvas/60 hover:border-ink-faint ${muted ? 'text-ink-faint' : 'text-ink'}`
+      className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors ${
+        active ? 'border-ink bg-ink text-white' : `border-line bg-surface hover:border-ink-faint ${muted ? 'text-ink-faint' : 'text-ink'}`
       }`}
     >
       {label}

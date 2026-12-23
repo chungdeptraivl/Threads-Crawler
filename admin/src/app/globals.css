@@ -27,6 +27,15 @@ html {
   -webkit-font-smoothing: antialiased;
 }
 
+/* iOS zooms the page when a focused field's text is smaller than 16px. */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 ::selection {
   background: var(--color-brand-100);
 }
@@ -47,4 +56,11 @@ html {
 }
 .animate-toast {
   animation: toast-in 180ms ease-out;
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }

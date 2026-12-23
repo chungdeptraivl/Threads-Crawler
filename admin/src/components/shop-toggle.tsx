@@ -42,7 +42,7 @@ export function ShopToggle({ postId, hidden: initial, listed }: { postId: string
         type="button"
         onClick={toggle}
         disabled={busy}
-        className="ml-1 inline-flex items-center gap-1 rounded-full bg-canvas px-2 py-1 font-medium text-ink hover:bg-line disabled:opacity-50"
+        className="ml-1 inline-flex items-center gap-1 rounded-full bg-canvas px-3 py-2 font-medium md:px-2 md:py-1 text-ink hover:bg-line disabled:opacity-50"
       >
         {hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />} {hidden ? 'Hiện' : 'Ẩn'}
       </button>

@@ -65,7 +65,7 @@ export function Legend({ series }: { series: { name: string; color: string }[] }
 export function TableView({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
   return (
     <details className="group mt-2 text-xs">
-      <summary className="cursor-pointer select-none text-ink-faint hover:text-ink">Xem dạng bảng</summary>
+      <summary className="cursor-pointer select-none py-1.5 text-ink-faint hover:text-ink">Xem dạng bảng</summary>
       <div className="mt-2 max-h-64 overflow-auto rounded-lg border border-line">
         <table className="w-full text-left tabular-nums">
           <thead className="sticky top-0 bg-canvas">
@@ -108,13 +108,16 @@ interface ColumnChartProps {
 }
 
 /** Stacked column chart with hover tooltip, optional dashed target line, legend (≥2 series) and table view. */
-export function ColumnChart({ labels, fullLabels, series, target, height = 220, labelEvery = 1, unit = 'bài' }: ColumnChartProps) {
+export function ColumnChart({ labels, fullLabels, series, target, height = 220, labelEvery: labelStep = 1, unit = 'bài' }: ColumnChartProps) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const titles = fullLabels ?? labels;
   const totals = labels.map((_, i) => series.reduce((n, s) => n + (s.values[i] ?? 0), 0));
   const max = niceMax(Math.max(1, ...totals, target?.value ?? 0));
-  const pad = { top: 12, right: target ? 92 : 8, bottom: 24, left: 28 };
+  // On phones the target label sits above its line instead of taking a quarter of the width.
+  const narrow = width < 480;
+  const labelEvery = narrow ? labelStep * 2 : labelStep;
+  const pad = { top: narrow && target ? 22 : 12, right: target && !narrow ? 92 : 8, bottom: 24, left: 28 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
   const band = plotW / Math.max(1, labels.length);
@@ -173,7 +176,13 @@ export function ColumnChart({ labels, fullLabels, series, target, height = 220, 
                 strokeWidth={1.5}
                 strokeDasharray="6 4"
               />
-              <text x={width - pad.right + 6} y={y(target.value)} dy="0.32em" fontSize={11} fill="#5d554b">
+              <text
+                x={narrow ? pad.left + 4 : width - pad.right + 6}
+                y={y(target.value) - (narrow ? 7 : 0)}
+                dy={narrow ? undefined : '0.32em'}
+                fontSize={11}
+                fill="#5d554b"
+              >
                 {target.label}
               </text>
             </g>
@@ -249,7 +258,7 @@ export function BarList({ rows, series }: { rows: { label: string; values: numbe
           return (
             <div
               key={r.label}
-              className="relative grid grid-cols-[7.5rem_1fr] items-center gap-3 text-sm"
+              className="relative grid grid-cols-[5.5rem_1fr] sm:grid-cols-[7.5rem_1fr] items-center gap-3 text-sm"
               onMouseEnter={() => setHover(i)}
               onMouseLeave={() => setHover(null)}
             >

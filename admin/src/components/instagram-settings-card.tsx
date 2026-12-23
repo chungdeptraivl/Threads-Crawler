@@ -80,7 +80,7 @@ export function InstagramSettingsCard({ connection: initial, redirectUri, flash 
             </div>
             <p className="text-sm text-ink-soft">Mỗi khi đăng lên Threads (bấm tay hoặc tự động theo lịch), đăng kèm lên Instagram:</p>
             <div className="grid gap-2 sm:grid-cols-2">
-              {toggle('Bài đăng trên trang cá nhân', 'Ảnh tự chỉnh khung 4:5, tối đa 10 ảnh', connection.autoFeed, (v) => setAuto({ autoFeed: v }))}
+              {toggle('Bài đăng trên trang cá nhân', 'Tối đa 10 ảnh, khung 4:5. Sản phẩm có video sẽ đăng thành Reel', connection.autoFeed, (v) => setAuto({ autoFeed: v }))}
               {toggle('Story', '3 ảnh đầu, khung 9:16 (tự mất sau 24 giờ)', connection.autoStory, (v) => setAuto({ autoStory: v }))}
             </div>
           </>

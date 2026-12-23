@@ -138,11 +138,11 @@ export function HighlightsView({ products: initial, done: initialDone, instagram
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Tin nổi bật Instagram</h1>
-          <p className="mt-1 text-sm text-ink-soft">
+          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Tin nổi bật Instagram</h1>
+          <p className="mt-1 text-sm text-ink-soft max-md:hidden">
             AI xếp mỗi mẫu đồ vào các nhóm theo mùa, ngày lễ và phong cách (một mẫu có thể thuộc nhiều nhóm)
             {instagram ? ` · @${instagram}` : ''}
           </p>
@@ -151,16 +151,19 @@ export function HighlightsView({ products: initial, done: initialDone, instagram
           <Button variant="secondary" onClick={() => classify('all')} loading={busy === 'classify-all'} disabled={Boolean(busy)}>
             <Wand2 className="size-4" /> Phân loại lại tất cả
           </Button>
-          <Button onClick={() => classify('missing')} loading={busy === 'classify-missing'} disabled={Boolean(busy) || unclassified === 0}>
+          <Button onClick={() => classify('missing')} loading={busy === 'classify-missing'} disabled={Boolean(busy) || unclassified === 0} className={unclassified === 0 ? 'max-md:hidden' : ''}>
             <Sparkles className="size-4" /> AI phân loại {unclassified > 0 ? `${unclassified} mẫu chưa có nhóm` : '(đã đủ)'}
           </Button>
         </div>
       </div>
 
-      <details className="group rounded-2xl bg-surface p-5 shadow-card ring-1 ring-line">
+      <details className="group rounded-2xl bg-surface p-4 shadow-card ring-1 ring-line sm:p-5">
         <summary className="flex cursor-pointer list-none items-center gap-2 font-medium">
-          <BookOpen className="size-4 text-brand-600" /> Cách thêm story vào Tin nổi bật trên Instagram (Meta không cho làm tự động)
-          <ChevronDown className="ml-auto size-4 transition group-open:rotate-180" />
+          <BookOpen className="size-4 shrink-0 text-brand-600" />
+          <span>
+            Cách thêm vào Tin nổi bật<span className="max-md:hidden"> trên Instagram (Meta không cho làm tự động)</span>
+          </span>
+          <ChevronDown className="ml-auto size-4 shrink-0 transition group-open:rotate-180" />
         </summary>
         <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-ink-soft">
           <li>
@@ -185,16 +188,16 @@ export function HighlightsView({ products: initial, done: initialDone, instagram
       {HIGHLIGHT_GROUPS.map((group) => (
         <section key={group.id} className="space-y-3">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-faint">{group.label}</h2>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-3 xl:grid-cols-3">
             {HIGHLIGHTS.filter((h) => h.group === group.id).map((h) => {
               const list = byHighlight.get(h.id) ?? [];
               const added = list.filter((p) => done[`${p.id}:${h.id}`]).length;
               const isOpen = open === h.id;
               return (
                 <Card key={h.id} className={isOpen ? 'md:col-span-2 xl:col-span-3' : ''}>
-                  <div className="flex items-center gap-3 p-4">
+                  <div className="flex items-center gap-3 p-3 sm:p-4">
                     <span
-                      className="grid size-14 shrink-0 place-items-center rounded-full text-2xl ring-2 ring-white shadow-card"
+                      className="grid size-11 shrink-0 place-items-center rounded-full text-xl md:size-14 md:text-2xl ring-2 ring-white shadow-card"
                       style={{ background: `linear-gradient(135deg, ${h.colors[0]}, ${h.colors[1]})` }}
                     >
                       {h.emoji}
@@ -205,20 +208,20 @@ export function HighlightsView({ products: initial, done: initialDone, instagram
                         {list.length} mẫu{list.length > 0 ? ` · đã thêm ${added}/${list.length}` : ''}
                       </span>
                     </button>
-                    <Button size="sm" variant="ghost" onClick={() => downloadCover(h)} title="Tải ảnh bìa cho tin nổi bật">
+                    <Button size="sm" variant="ghost" onClick={() => downloadCover(h)} title="Tải ảnh bìa cho tin nổi bật" className="max-sm:px-2">
                       <Download className="size-4" /> Bìa
                     </Button>
                     <button
                       type="button"
                       onClick={() => setOpen(isOpen ? '' : h.id)}
                       aria-label={isOpen ? 'Thu gọn' : 'Xem mẫu'}
-                      className="grid size-8 place-items-center rounded-lg hover:bg-canvas"
+                      className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-canvas md:size-8"
                     >
                       <ChevronDown className={`size-4 transition ${isOpen ? 'rotate-180' : ''}`} />
                     </button>
                   </div>
                   {!isOpen && list.length > 0 && (
-                    <div className="flex gap-1.5 px-4 pb-4">
+                    <div className="hidden gap-1.5 px-4 pb-4 md:flex">
                       {list.slice(0, 6).map((p) =>
                         p.coverId ? (
                           <img key={p.id} src={mediaUrl(p.coverId, { thumb: 160 })} alt="" className="size-11 rounded-lg object-cover" />
