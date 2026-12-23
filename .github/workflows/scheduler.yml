@@ -1,0 +1,72 @@
+name: Scheduler
+
+# GitHub's own "schedule" trigger often skips for hours, so this job keeps the time itself:
+#  - every 5 minutes on the clock it calls the auto-poster, which decides whether a slot is due,
+#  - every 2 hours (07:00, 09:00, … Vietnam time) it starts the crawler.
+# A job may last 6 hours at most, so it starts its successor before ending. If the chain ever breaks,
+# scheduler-watchdog.yml restarts it. To stop everything: cancel the run and disable both workflows.
+on:
+  workflow_dispatch:
+
+# A successor waits for the current run to end, so there is never more than one clock.
+concurrency:
+  group: scheduler
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  clock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Keep time
+        env:
+          ADMIN_URL: ${{ secrets.ADMIN_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          TZ: Asia/Ho_Chi_Minh
+          RUN_SECONDS: 19800
+        run: |
+          if [ -z "$ADMIN_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::error::Missing ADMIN_URL or CRON_SECRET secret"; exit 1
+          fi
+
+          autopost() {
+            curl -sS --fail-with-body -X POST "$ADMIN_URL/api/cron/autopost" \
+              -H "Authorization: Bearer $CRON_SECRET" --max-time 300 \
+              || echo "::warning::Auto-post call failed, next try in 5 minutes"
+            echo
+          }
+
+          # Starts a crawl unless one was already started since the last even UTC hour.
+          crawl() {
+            local due last
+            due=$(( $(date +%s) / 7200 * 7200 ))
+            if ! last=$(gh run list --workflow threads-crawler.yml -L 1 --json createdAt --jq '.[0].createdAt // "1970-01-01T00:00:00Z"'); then
+              echo "::warning::Could not read crawler runs"; return 0
+            fi
+            if [ "$(date -d "$last" +%s)" -lt "$due" ]; then
+              echo "Starting crawler"
+              gh workflow run threads-crawler.yml --ref "$GITHUB_REF_NAME" || echo "::warning::Could not start crawler"
+            fi
+          }
+
+          end=$(( $(date +%s) + RUN_SECONDS ))
+          while :; do
+            date '+%F %T'
+            crawl
+            autopost
+            now=$(date +%s)
+            [ "$now" -ge "$end" ] && break
+            sleep $(( 300 - now % 300 + 1 ))
+          done
+
+      - name: Start the next run
+        if: ${{ !cancelled() }}
+        run: gh workflow run scheduler.yml --ref "$GITHUB_REF_NAME"

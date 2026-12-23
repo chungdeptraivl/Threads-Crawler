@@ -20,7 +20,7 @@ Tự động thu thập bài đăng công khai từ các trang Threads (caption,
 ## 1. Cách hệ thống hoạt động
 
 ```
-GitHub Actions (cron 0 */2 * * *)
+GitHub Actions (scheduler.yml, 2 tiếng/lần)
         │
         ▼
  Đọc CONFIG sheet ──► Danh sách page ACTIVE
@@ -216,9 +216,11 @@ Tab **Actions** → nếu thấy thông báo, bấm **I understand my workflows,
 **Actions → Threads Crawler → Run workflow**. Có thể nhập `max_posts` hoặc `log_level=debug`. Sau khi chạy xong, kiểm tra log và tải artifact `crawler-logs-*`. Dấu ✔ xanh tương ứng exit code `0`.
 
 ### Bước 18 – Kiểm tra lịch tự động 2 tiếng/lần
-Cron `0 */2 * * *` chạy theo giờ **UTC**: 00:00, 02:00, … UTC, tức 07:00, 09:00, … giờ Việt Nam. Xem lịch sử trong tab Actions (sự kiện `schedule`).
-- GitHub có thể chạy trễ vài phút đến vài chục phút khi hệ thống đông.
-- Với repo **public**, GitHub tự tắt lịch chạy sau **60 ngày** không có commit. Repo private không bị điều này nhưng tiêu tốn phút Actions (khoảng 2–4 phút mỗi lần chạy, 12 lần mỗi ngày).
+Workflow **Scheduler** chạy liên tục và tự canh giờ, vì lịch `schedule` của GitHub hay bỏ lượt hàng giờ liền:
+- Cào dữ liệu lúc 07:00, 09:00, 11:00, … giờ Việt Nam; gọi web đăng bài mỗi 5 phút để đúng khung giờ.
+- Mỗi lần chạy khoảng 5 tiếng rưỡi rồi tự mở lần kế tiếp. **Scheduler Watchdog** bật lại nếu chuỗi bị đứt; Vercel Cron gọi đăng bài mỗi giờ làm dự phòng.
+- Muốn dừng hẳn: tắt (Disable) cả hai workflow **Scheduler** và **Scheduler Watchdog**, rồi hủy lần đang chạy. Sau khi bật lại, chạy tay **Scheduler** một lần.
+- Workflow chạy liên tục nên chỉ hợp với repo **public** (phút Actions miễn phí). Watchdog bị GitHub tắt sau **60 ngày** không có commit; Scheduler thì không.
 - `concurrency` đảm bảo không có hai phiên crawler ghi cùng lúc; `timeout-minutes: 60` tránh chạy vô hạn.
 
 ---

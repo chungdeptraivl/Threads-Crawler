@@ -1,0 +1,30 @@
+name: Scheduler Watchdog
+
+# Restarts scheduler.yml if its chain of runs ever breaks. Kept in a separate file because GitHub disables
+# workflows with a "schedule" trigger after 60 days without commits; scheduler.yml must not be affected.
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Restart the scheduler if it is not running
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          active=$(gh run list --workflow scheduler.yml -L 5 --json status --jq '[.[] | select(.status != "completed")] | length')
+          if [ "$active" -eq 0 ]; then
+            echo "::warning::Scheduler was not running, starting it"
+            gh workflow run scheduler.yml --ref "$GITHUB_REF_NAME"
+          else
+            echo "Scheduler is running"
+          fi

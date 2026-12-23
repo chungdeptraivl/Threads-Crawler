@@ -138,7 +138,7 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
               <div>
                 <div className="font-semibold">{enabled ? 'Đang bật tự động đăng' : 'Tự động đăng đang tắt'}</div>
                 <div className="mt-0.5 text-xs text-ink-soft">
-                  {threadsUser ? `Đăng bằng @${threadsUser} · kiểm tra mỗi 15 phút` : 'Chưa kết nối Threads – vào mục Kết nối'}
+                  {threadsUser ? `Đăng bằng @${threadsUser} · kiểm tra mỗi 5 phút` : 'Chưa kết nối Threads – vào mục Kết nối'}
                 </div>
               </div>
               <button

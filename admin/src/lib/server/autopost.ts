@@ -68,7 +68,7 @@ export interface AutopostReport {
 }
 
 /**
- * One tick of the auto-poster (called every ~15 min by GitHub Actions):
+ * One tick of the auto-poster (called every 5 min by scheduler.yml, hourly by Vercel Cron):
  *  1. advances posts that Threads is still processing,
  *  2. if a daily slot is due and not yet served, publishes the best queued post for it
  *     (analysing it with AI first if needed) and follows it until Threads finishes.

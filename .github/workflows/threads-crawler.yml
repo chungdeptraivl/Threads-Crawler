@@ -1,9 +1,7 @@
 name: Threads Crawler
 
 on:
-  schedule:
-    # Every 2 hours, at minute 0 (UTC). 00:00, 02:00, … UTC = 07:00, 09:00, … Vietnam time (UTC+7).
-    - cron: '0 */2 * * *'
+  # Started every 2 hours (07:00, 09:00, … Vietnam time) by scheduler.yml.
   workflow_dispatch:
     inputs:
       max_posts:

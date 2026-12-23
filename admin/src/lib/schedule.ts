@@ -14,7 +14,7 @@ export interface ScheduleConfig {
 /** Late morning, lunch break and evening – the three windows Vietnamese shoppers browse most. */
 export const DEFAULT_SLOTS = ['08:30', '12:00', '20:30'];
 export const MAX_SLOTS = 6;
-/** A slot may still be served this long after its time (cron runs every ~15 min, GitHub can lag). */
+/** A slot may still be served this long after its time (the backup cron can come up to 89 min after it). */
 export const SLOT_GRACE_MINUTES = 120;
 export const TIME_ZONE = 'Asia/Ho_Chi_Minh';
 

@@ -1,9 +1,7 @@
 name: Threads Auto Post
 
-# Gọi web quản trị mỗi 15 phút; web tự quyết định có đến khung giờ đăng hay chưa.
+# Chạy tay một lượt đăng. Lịch tự động nằm ở scheduler.yml (gọi web mỗi 5 phút).
 on:
-  schedule:
-    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 concurrency:
