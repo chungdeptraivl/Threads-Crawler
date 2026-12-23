@@ -50,6 +50,8 @@ export interface PostContent {
   highlights: string[];
   /** When the last story for this post was published. */
   igStoryAt: string;
+  /** When the owner moved this product to the trash ('' = not deleted). */
+  deletedAt: string;
 }
 
 /** '' = not posted, PUBLISHED = every story frame posted, PARTIAL = some, ERROR = none, PROCESSING = in progress. */
@@ -153,5 +155,12 @@ export function emptyContent(postId: string): PostContent {
     igStory: '',
     highlights: [],
     igStoryAt: '',
+    deletedAt: '',
   };
 }
+
+/** PAGE_USERNAME of products added by hand (Threads usernames cannot contain "-", so it never clashes). */
+export const MANUAL_PAGE = 'tu-them';
+export const MANUAL_MEDIA_MAX = 10;
+
+export const pageLabel = (page: string): string => (page === MANUAL_PAGE ? 'Tự thêm' : `@${page}`);

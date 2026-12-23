@@ -9,19 +9,23 @@ import {
   ExternalLink,
   FileText,
   Lightbulb,
+  Package,
   Loader2,
   RotateCcw,
   Save,
   Send,
   Sparkles,
   Target,
+  Trash2,
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { api, formatDateTime, MEDIA_TYPE_LABEL, mediaUrl } from '@/lib/format';
 import {
   emptyContent,
+  pageLabel,
   THREADS_CAROUSEL_MAX,
   THREADS_TEXT_LIMIT,
   threadsTextLength,
@@ -50,6 +54,7 @@ export function PostDetail({
   shop: { hidden: boolean; listed: boolean };
 }) {
   const toast = useToast();
+  const router = useRouter();
   const [content, setContent] = useState<PostContent>(post.content ?? emptyContent(post.postId));
   const stored = useMemo(() => post.media.filter((m) => m.driveId), [post.media]);
   const [active, setActive] = useState(0);
@@ -60,8 +65,7 @@ export function PostDetail({
   });
   const [caption, setCaption] = useState(content.caption || post.caption);
   const [topicTag, setTopicTag] = useState(content.topicTag);
-  const [category, setCategory] = useState(content.category);
-  const [busy, setBusy] = useState<'' | 'analyze' | 'save' | 'publish'>('');
+  const [busy, setBusy] = useState<'' | 'analyze' | 'save' | 'publish' | 'delete'>('');
   const [igOptions, setIgOptions] = useState<IgOptions>({
     feed: instagram.connected && instagram.autoFeed,
     story: instagram.connected && instagram.autoStory,
@@ -71,7 +75,7 @@ export function PostDetail({
   const analyzed = Boolean(content.analyzedAt);
   const length = threadsTextLength(caption);
   const tooLong = length > THREADS_TEXT_LIMIT;
-  const dirty = caption !== (content.caption || post.caption) || topicTag !== content.topicTag || category !== content.category;
+  const dirty = caption !== (content.caption || post.caption) || topicTag !== content.topicTag;
   const current = post.media[active];
 
   // Poll while Threads is processing the post.
@@ -97,7 +101,6 @@ export function PostDetail({
       setContent(next);
       setCaption(next.caption);
       setTopicTag(next.topicTag);
-      setCategory(next.category);
       toast('AI đã phân tích xong');
     } catch (err) {
       toast((err as Error).message, 'error');
@@ -111,13 +114,28 @@ export function PostDetail({
     try {
       const { content: next } = await api<{ content: PostContent }>(`/api/posts/${post.postId}/content`, {
         method: 'PATCH',
-        body: JSON.stringify({ caption, topicTag, category }),
+        body: JSON.stringify({ caption, topicTag }),
       });
       setContent(next);
       toast('Đã lưu');
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {
+      setBusy('');
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm('Xóa sản phẩm này? Sản phẩm sẽ biến mất khỏi kho, trang shop và lịch tự đăng. Bạn có thể khôi phục trong Thùng rác.')) return;
+    setBusy('delete');
+    try {
+      const { busy: publishing } = await api<{ busy: string[] }>('/api/posts', { method: 'DELETE', body: JSON.stringify({ ids: [post.postId] }) });
+      if (publishing.length > 0) throw new Error('Bài đang được đăng, hãy xóa lại sau vài phút.');
+      toast('Đã chuyển vào Thùng rác');
+      router.push('/');
+      router.refresh();
+    } catch (err) {
+      toast((err as Error).message, 'error');
       setBusy('');
     }
   }
@@ -169,12 +187,15 @@ export function PostDetail({
         </Link>
         <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
           <ShopToggle postId={post.postId} hidden={shop.hidden} listed={shop.listed} />
-          <span>@{post.pageUsername}</span>·<span>{formatDateTime(post.postedAt)}</span>
+          <span>{pageLabel(post.pageUsername)}</span>·<span>{formatDateTime(post.postedAt)}</span>
           {post.postUrl && (
             <a href={post.postUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-700 hover:underline">
               Bài gốc <ExternalLink className="size-3.5" />
             </a>
           )}
+          <Button size="sm" variant="danger" loading={busy === 'delete'} disabled={busy !== ''} onClick={remove}>
+            <Trash2 className="size-3.5" /> Xóa
+          </Button>
         </div>
       </div>
 
@@ -272,6 +293,8 @@ export function PostDetail({
 
         {/* Right column */}
         <div className="space-y-5 lg:col-span-5">
+          <ProductInfoCard key={content.analyzedAt} content={content} categories={categories} onSaved={setContent} />
+
           <Card>
             <CardHeader
               title="Phân tích AI"
@@ -286,41 +309,13 @@ export function PostDetail({
             {analyzed ? (
               <div className="space-y-4 px-5 py-4 text-sm">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-base font-semibold">{content.productName}</div>
-                    {content.price && <div className="font-semibold text-brand-700">{content.price}</div>}
-                  </div>
+                  <p className="text-ink-soft">{content.scoreReason}</p>
                   {content.score != null && (
                     <Chip tone={scoreTone(content.score)} className="shrink-0 text-sm">
                       {content.score}/10
                     </Chip>
                   )}
                 </div>
-                {content.scoreReason && <p className="text-ink-soft">{content.scoreReason}</p>}
-
-                <div>
-                  <Label>Danh mục</Label>
-                  <input
-                    list="categories"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="mt-1 h-9 w-full rounded-lg border border-line px-3 outline-none focus:border-brand-500"
-                  />
-                  <datalist id="categories">
-                    {categories.map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
-                </div>
-
-                {content.tags.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {content.tags.map((t) => (
-                      <Chip key={t}>{t}</Chip>
-                    ))}
-                  </div>
-                )}
-
                 <Info icon={<Users className="size-4" />} label="Khách hàng mục tiêu">
                   {content.targetAudience}
                 </Info>
@@ -442,6 +437,80 @@ export function PostDetail({
         </div>
       </div>
     </div>
+  );
+}
+
+/** The product's own details, editable whether or not the AI has analysed the post. */
+function ProductInfoCard({ content, categories, onSaved }: { content: PostContent; categories: string[]; onSaved: (c: PostContent) => void }) {
+  const toast = useToast();
+  const [form, setForm] = useState({
+    productName: content.productName,
+    price: content.price,
+    category: content.category,
+    tags: content.tags.join(', '),
+  });
+  const [saving, setSaving] = useState(false);
+  const dirty =
+    form.productName !== content.productName ||
+    form.price !== content.price ||
+    form.category !== content.category ||
+    form.tags !== content.tags.join(', ');
+
+  async function save() {
+    setSaving(true);
+    try {
+      const tags = [...new Set(form.tags.split(',').map((t) => t.trim()).filter(Boolean))];
+      const { content: next } = await api<{ content: PostContent }>(`/api/posts/${content.postId}/content`, {
+        method: 'PATCH',
+        body: JSON.stringify({ productName: form.productName, price: form.price, category: form.category, tags }),
+      });
+      setForm({ productName: next.productName, price: next.price, category: next.category, tags: next.tags.join(', ') });
+      onSaved(next);
+      toast('Đã lưu thông tin sản phẩm');
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const field = (key: keyof typeof form, label: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <label className="block">
+      <Label>{label}</Label>
+      <input
+        value={form[key]}
+        onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+        className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-brand-500"
+        {...extra}
+      />
+    </label>
+  );
+
+  return (
+    <Card>
+      <CardHeader
+        title="Thông tin sản phẩm"
+        icon={<Package className="size-4 text-brand-600" />}
+        actions={
+          <Button size="sm" variant="primary" onClick={save} loading={saving} disabled={!dirty}>
+            <Save className="size-3.5" /> Lưu
+          </Button>
+        }
+      />
+      <div className="space-y-3 px-5 py-4">
+        {field('productName', 'Tên sản phẩm', { maxLength: 200 })}
+        <div className="grid grid-cols-2 gap-3">
+          {field('price', 'Giá', { maxLength: 80, placeholder: 'Ví dụ: 280k' })}
+          {field('category', 'Danh mục', { maxLength: 80, list: 'categories' })}
+        </div>
+        <datalist id="categories">
+          {categories.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+        {field('tags', 'Nhãn (cách nhau bằng dấu phẩy)')}
+      </div>
+    </Card>
   );
 }
 

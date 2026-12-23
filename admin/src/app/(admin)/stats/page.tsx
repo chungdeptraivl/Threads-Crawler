@@ -1,6 +1,6 @@
 import { StatsView, type StatsData } from '@/components/stats-view';
 import { getScheduleConfig } from '@/lib/server/autopost';
-import { getPosts, readPublishLog } from '@/lib/server/sheets';
+import { getAllPosts, readPublishLog } from '@/lib/server/sheets';
 import { addDays, sortQueue, TIME_ZONE, vnNow } from '@/lib/schedule';
 
 const DAYS = 30;
@@ -19,7 +19,9 @@ function vnHour(iso: string): number | null {
 }
 
 export default async function StatsPage() {
-  const [posts, log, { config }] = await Promise.all([getPosts(), readPublishLog(), getScheduleConfig()]);
+  // Deleted products still appear by name in the publishing history.
+  const [allPosts, log, { config }] = await Promise.all([getAllPosts(), readPublishLog(), getScheduleConfig()]);
+  const posts = allPosts.filter((p) => !p.content?.deletedAt);
   const today = vnNow().date;
   const days = Array.from({ length: DAYS }, (_, i) => addDays(today, i - DAYS + 1));
   const dayIndex = new Map(days.map((d, i) => [d, i]));
@@ -92,7 +94,7 @@ export default async function StatsPage() {
       publishedPosts: publishedIds.size,
     },
     recent: [...log].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 12),
-    titles: Object.fromEntries(posts.map((p) => [p.postId, p.content?.productName || p.caption.split('\n')[0]?.slice(0, 60) || p.postId])),
+    titles: Object.fromEntries(allPosts.map((p) => [p.postId, p.content?.productName || p.caption.split('\n')[0]?.slice(0, 60) || p.postId])),
   };
   return <StatsView data={data} />;
 }

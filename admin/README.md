@@ -19,6 +19,13 @@ Web quản trị (Next.js 16) đọc dữ liệu crawler đã lưu trong Google 
 
 CONTENT và SETTINGS được tạo tự động lần đầu mở web.
 
+## Quản lý sản phẩm
+
+- **Thêm:** nút *Thêm sản phẩm* (ảnh lưu ở Drive `ThreadsCrawler/tu-them`, dòng mới trong `POSTS` có `PAGE_USERNAME = tu-them`).
+- **Sửa:** mở sản phẩm → thẻ *Thông tin sản phẩm* (tên, giá, danh mục, nhãn) và caption.
+- **Xóa / khôi phục:** từng sản phẩm hoặc *Chọn nhiều*. Xóa chỉ ghi `CONTENT.DELETED_AT`; dòng trong `POSTS` và ảnh trên Drive được giữ lại.
+  Đừng xóa tay dòng trong `POSTS`: crawler sẽ coi đó là bài mới và cào lại.
+
 ## Biến môi trường
 
 | Biến | Bắt buộc | Mô tả |

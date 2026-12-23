@@ -1,12 +1,28 @@
 'use client';
 
-import { CheckCircle2, Clock, Film, ImageOff, Layers, Sparkles } from 'lucide-react';
+import { Check, CheckCircle2, Clock, Film, ImageOff, Layers, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { mediaUrl, timeAgo } from '@/lib/format';
-import type { Post } from '@/lib/types';
+import { pageLabel, type Post } from '@/lib/types';
 import { Chip, CopyButton, scoreTone } from './ui';
 
-export function PostCard({ post }: { post: Post }) {
+export function PostCard({
+  post,
+  selecting = false,
+  selected = false,
+  onToggle,
+  onDelete,
+  onRestore,
+}: {
+  post: Post;
+  /** While selecting, clicking the card ticks it instead of opening it. */
+  selecting?: boolean;
+  selected?: boolean;
+  onToggle?: () => void;
+  onDelete?: () => void;
+  /** Set for cards in the trash, which cannot be opened. */
+  onRestore?: () => void;
+}) {
   const c = post.content;
   const cover = post.media.find((m) => m.driveId);
   const hasVideo = post.media.some((m) => m.kind === 'video');
@@ -16,7 +32,15 @@ export function PostCard({ post }: { post: Post }) {
   return (
     <Link
       href={`/posts/${post.postId}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition-all hover:-translate-y-0.5 hover:shadow-lift"
+      {...(selecting ? { role: 'checkbox', 'aria-checked': selected, 'aria-label': title } : {})}
+      onClick={(e) => {
+        if (!selecting && !onRestore) return;
+        e.preventDefault();
+        if (selecting) onToggle?.();
+      }}
+      className={`group flex flex-col overflow-hidden rounded-2xl border bg-surface shadow-card transition-all hover:-translate-y-0.5 hover:shadow-lift ${
+        selected ? 'border-brand-600 ring-2 ring-brand-500' : 'border-line'
+      }`}
     >
       <div className="relative aspect-[4/5] overflow-hidden bg-canvas">
         {cover?.driveId ? (
@@ -33,6 +57,15 @@ export function PostCard({ post }: { post: Post }) {
         )}
         <div className="absolute inset-x-0 top-0 flex items-start justify-between p-2.5">
           <div className="flex gap-1.5">
+            {selecting && (
+              <span
+                className={`grid size-6 place-items-center rounded-md border-2 shadow ${
+                  selected ? 'border-brand-600 bg-brand-600 text-white' : 'border-white bg-white/80 text-transparent'
+                }`}
+              >
+                <Check className="size-4" />
+              </span>
+            )}
             {post.media.length > 1 && (
               <Chip tone="dark">
                 <Layers className="size-3" /> {post.media.length}
@@ -66,7 +99,7 @@ export function PostCard({ post }: { post: Post }) {
         <div className="flex flex-wrap items-center gap-1.5">
           {c?.category ? <Chip tone="brand">{c.category}</Chip> : <Chip>Chưa phân loại</Chip>}
           <span className="text-xs text-ink-faint">
-            @{post.pageUsername} · {timeAgo(post.postedAt)}
+            {pageLabel(post.pageUsername)} · {timeAgo(post.postedAt)}
           </span>
         </div>
         <h3 className="line-clamp-1 text-[15px] font-semibold">{title}</h3>
@@ -82,7 +115,39 @@ export function PostCard({ post }: { post: Post }) {
         )}
         <div className="mt-auto flex items-center justify-between gap-2 pt-1">
           {c?.price ? <span className="text-sm font-semibold text-brand-700">{c.price}</span> : <span />}
-          <CopyButton text={copyTarget} label={c?.caption ? 'Copy caption AI' : 'Copy caption'} />
+          {onRestore ? (
+            <button
+              type="button"
+              disabled={selecting}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onRestore();
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-3 text-[13px] font-medium hover:bg-canvas disabled:opacity-50"
+            >
+              <RotateCcw className="size-4" /> Khôi phục
+            </button>
+          ) : (
+            <span className="flex items-center gap-1.5">
+              <CopyButton text={copyTarget} label={c?.caption ? 'Copy caption AI' : 'Copy caption'} />
+              {onDelete && !selecting && (
+                <button
+                  type="button"
+                  title="Xóa sản phẩm"
+                  aria-label={`Xóa ${title}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onDelete();
+                  }}
+                  className="grid size-8 place-items-center rounded-lg border border-line text-ink-faint hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              )}
+            </span>
+          )}
         </div>
       </div>
     </Link>

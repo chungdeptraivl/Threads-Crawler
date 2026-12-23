@@ -1,9 +1,10 @@
 'use client';
 
-import { FileSpreadsheet, Search, Send, Sparkles, Square, Star, Tags, Images } from 'lucide-react';
+import { CheckSquare, FileSpreadsheet, Plus, RotateCcw, Search, Send, Sparkles, Square, Star, Tags, Images, Trash2, X } from 'lucide-react';
+import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import { api, MEDIA_TYPE_LABEL } from '@/lib/format';
-import type { Post, PostContent } from '@/lib/types';
+import { emptyContent, pageLabel, type Post, type PostContent } from '@/lib/types';
 import { PostCard } from './post-card';
 import { useToast } from './toast';
 import { Button } from './ui';
@@ -12,9 +13,17 @@ type StatusFilter = 'all' | 'todo' | 'analyzed' | 'published';
 type Sort = 'newest' | 'oldest' | 'score';
 const UNCATEGORIZED = '__none__';
 
-export function PostBrowser({ posts: initial, sheetUrl }: { posts: Post[]; sheetUrl: string }) {
+export function PostBrowser({ posts: initialAll, sheetUrl }: { posts: Post[]; sheetUrl: string }) {
   const toast = useToast();
-  const [posts, setPosts] = useState(initial);
+  const [all, setPosts] = useState(initialAll);
+  const [trash, setTrash] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [working, setWorking] = useState(false);
+  const live = useMemo(() => all.filter((p) => !p.content?.deletedAt), [all]);
+  const deletedCount = all.length - live.length;
+  /** Everything below works on the current view: the live products, or the trash. */
+  const posts = useMemo(() => (trash ? all.filter((p) => p.content?.deletedAt) : live), [trash, all, live]);
   const [query, setQuery] = useState('');
   const [shop, setShop] = useState('all');
   const [type, setType] = useState('all');
@@ -63,19 +72,81 @@ export function PostBrowser({ posts: initial, sheetUrl }: { posts: Post[]; sheet
 
   const stats = useMemo(
     () => ({
-      total: posts.length,
-      analyzed: posts.filter((p) => p.content?.analyzedAt).length,
-      published: posts.filter((p) => p.content?.publishStatus === 'PUBLISHED').length,
-      hot: posts.filter((p) => (p.content?.score ?? 0) >= 8).length,
-      media: posts.reduce((n, p) => n + p.media.length, 0),
+      total: live.length,
+      analyzed: live.filter((p) => p.content?.analyzedAt).length,
+      published: live.filter((p) => p.content?.publishStatus === 'PUBLISHED').length,
+      hot: live.filter((p) => (p.content?.score ?? 0) >= 8).length,
+      media: live.reduce((n, p) => n + p.media.length, 0),
     }),
-    [posts],
+    [live],
   );
 
   const updateContent = (postId: string, content: PostContent) =>
     setPosts((list) => list.map((p) => (p.postId === postId ? { ...p, content } : p)));
 
   const todo = visible.filter((p) => !p.content?.analyzedAt);
+
+  // Only what is on screen counts, so changing a filter can never delete something out of sight.
+  const chosen = visible.filter((p) => selected.has(p.postId)).map((p) => p.postId);
+
+  function stopSelecting() {
+    setSelecting(false);
+    setSelected(new Set());
+  }
+
+  function switchView(toTrash: boolean) {
+    setTrash(toTrash);
+    setCategory('all');
+    stopSelecting();
+  }
+
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  const markDeleted = (ids: string[], deletedAt: string) =>
+    setPosts((list) =>
+      list.map((p) => (ids.includes(p.postId) ? { ...p, content: { ...(p.content ?? emptyContent(p.postId)), deletedAt } } : p)),
+    );
+
+  async function remove(ids: string[]) {
+    if (ids.length === 0 || working) return;
+    const what = ids.length === 1 ? 'sản phẩm này' : `${ids.length} sản phẩm`;
+    if (!window.confirm(`Xóa ${what}? Sản phẩm sẽ biến mất khỏi kho, trang shop và lịch tự đăng. Bạn có thể khôi phục trong Thùng rác.`)) return;
+    setWorking(true);
+    try {
+      const { deleted, busy, deletedAt } = await api<{ deleted: string[]; busy: string[]; deletedAt: string }>('/api/posts', {
+        method: 'DELETE',
+        body: JSON.stringify({ ids }),
+      });
+      markDeleted(deleted, deletedAt);
+      if (busy.length > 0) toast(`Đã xóa ${deleted.length}. ${busy.length} bài đang được đăng, hãy xóa lại sau vài phút.`, 'error');
+      else toast(`Đã chuyển ${deleted.length} sản phẩm vào Thùng rác`);
+      stopSelecting();
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function restore(ids: string[]) {
+    if (ids.length === 0 || working) return;
+    setWorking(true);
+    try {
+      await api('/api/posts', { method: 'PATCH', body: JSON.stringify({ ids }) });
+      markDeleted(ids, '');
+      toast(`Đã khôi phục ${ids.length} sản phẩm`);
+      stopSelecting();
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setWorking(false);
+    }
+  }
 
   async function analyzeAll() {
     const queue = [...todo];
@@ -109,12 +180,24 @@ export function PostBrowser({ posts: initial, sheetUrl }: { posts: Post[]; sheet
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Kho bài đăng</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{trash ? 'Thùng rác' : 'Kho bài đăng'}</h1>
           <p className="mt-1 text-sm text-ink-soft">
-            Bài thu thập tự động từ Threads mỗi 2 tiếng · ảnh/video lưu trên Google Drive
+            {trash
+              ? 'Sản phẩm đã xóa: không hiện trên shop, không tự đăng và không bị cào lại'
+              : 'Bài thu thập tự động từ Threads mỗi 2 tiếng · ảnh/video lưu trên Google Drive'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button onClick={() => switchView(!trash)}>
+            {trash ? <X className="size-4" /> : <Trash2 className="size-4" />}
+            {trash ? 'Đóng thùng rác' : `Thùng rác (${deletedCount})`}
+          </Button>
+          <Link
+            href="/posts/new"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-canvas"
+          >
+            <Plus className="size-4 text-brand-600" /> Thêm sản phẩm
+          </Link>
           <a
             href={sheetUrl}
             target="_blank"
@@ -127,7 +210,7 @@ export function PostBrowser({ posts: initial, sheetUrl }: { posts: Post[]; sheet
             <Button variant="secondary" onClick={() => (stopRef.current = true)}>
               <Square className="size-3.5 fill-current" /> Dừng ({bulk.done}/{bulk.total})
             </Button>
-          ) : (
+          ) : trash ? null : (
             <Button variant="primary" onClick={analyzeAll} disabled={todo.length === 0}>
               <Sparkles className="size-4" />
               {todo.length > 0 ? `AI phân tích ${todo.length} bài` : 'Đã phân tích hết'}
@@ -163,7 +246,7 @@ export function PostBrowser({ posts: initial, sheetUrl }: { posts: Post[]; sheet
               className="h-10 w-full rounded-lg border border-line bg-canvas/60 pl-9 pr-3 text-sm outline-none focus:border-brand-500 focus:bg-white"
             />
           </label>
-          <Select value={shop} onChange={setShop} options={[['all', 'Tất cả shop'], ...shops.map((s) => [s, `@${s}`] as [string, string])]} />
+          <Select value={shop} onChange={setShop} options={[['all', 'Tất cả shop'], ...shops.map((s) => [s, pageLabel(s)] as [string, string])]} />
           <Select
             value={type}
             onChange={setType}
@@ -204,14 +287,56 @@ export function PostBrowser({ posts: initial, sheetUrl }: { posts: Post[]; sheet
         </div>
       </div>
 
+      <div
+        className={`flex min-h-10 flex-wrap items-center gap-2 text-sm ${
+          selecting ? 'sticky top-20 z-30 rounded-xl border border-line bg-surface p-2.5 shadow-lift' : ''
+        }`}
+      >
+        {selecting ? (
+          <>
+            <span className="px-1 font-medium">Đã chọn {chosen.length}</span>
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(visible.map((p) => p.postId)))}>
+              Chọn tất cả {visible.length} bài đang hiện
+            </Button>
+            <span className="ml-auto flex gap-2">
+              <Button size="sm" onClick={stopSelecting}>
+                Hủy
+              </Button>
+              {trash ? (
+                <Button size="sm" variant="primary" loading={working} disabled={chosen.length === 0} onClick={() => restore(chosen)}>
+                  <RotateCcw className="size-3.5" /> Khôi phục {chosen.length}
+                </Button>
+              ) : (
+                <Button size="sm" variant="danger" loading={working} disabled={chosen.length === 0} onClick={() => remove(chosen)}>
+                  <Trash2 className="size-3.5" /> Xóa {chosen.length}
+                </Button>
+              )}
+            </span>
+          </>
+        ) : (
+          visible.length > 0 && (
+            <Button size="sm" onClick={() => setSelecting(true)}>
+              <CheckSquare className="size-3.5" /> Chọn nhiều
+            </Button>
+          )
+        )}
+      </div>
+
       {visible.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line py-20 text-center text-sm text-ink-soft">
-          Không có bài nào khớp bộ lọc.
+          {trash && posts.length === 0 ? 'Thùng rác trống.' : 'Không có bài nào khớp bộ lọc.'}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visible.map((p) => (
-            <PostCard key={p.postId} post={p} />
+            <PostCard
+              key={p.postId}
+              post={p}
+              selecting={selecting}
+              selected={selecting && selected.has(p.postId)}
+              onToggle={() => toggle(p.postId)}
+              {...(trash ? { onRestore: () => restore([p.postId]) } : { onDelete: () => remove([p.postId]) })}
+            />
           ))}
         </div>
       )}

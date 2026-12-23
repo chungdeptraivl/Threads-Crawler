@@ -1,10 +1,42 @@
 import 'server-only';
+import { MANUAL_PAGE } from '../types';
 import { driveAccessToken, fetchJson, fetchWithRetry } from './google';
 
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 
 export function isDriveId(id: string): boolean {
   return /^[A-Za-z0-9_-]{10,200}$/.test(id);
+}
+
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+
+async function findOrCreateFolder(name: string, parentId: string | null): Promise<string> {
+  const headers = { Authorization: `Bearer ${await driveAccessToken()}` };
+  const q = `name = '${name}' and mimeType = '${FOLDER_MIME}' and trashed = false${parentId ? ` and '${parentId}' in parents` : ''}`;
+  const found = await fetchJson<{ files?: { id: string }[] }>(
+    `${DRIVE}?q=${encodeURIComponent(q)}&fields=files(id)&orderBy=createdTime&pageSize=1&supportsAllDrives=true&includeItemsFromAllDrives=true`,
+    { headers },
+  );
+  if (found.files?.[0]) return found.files[0].id;
+  const created = await fetchJson<{ id: string }>(`${DRIVE}?fields=id&supportsAllDrives=true`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, mimeType: FOLDER_MIME, ...(parentId ? { parents: [parentId] } : {}) }),
+  });
+  return created.id;
+}
+
+/** Stores a product photo added by hand in ThreadsCrawler/tu-them (next to the crawler's own folders). */
+export async function uploadManualImage(data: Uint8Array<ArrayBuffer>, mimeType: string, name: string): Promise<string> {
+  const folder = await findOrCreateFolder(MANUAL_PAGE, await findOrCreateFolder('ThreadsCrawler', null));
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify({ name, parents: [folder] })], { type: 'application/json' }));
+  form.append('file', new Blob([data], { type: mimeType }));
+  const res = await fetchJson<{ id: string }>(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id&supportsAllDrives=true',
+    { method: 'POST', headers: { Authorization: `Bearer ${await driveAccessToken()}` }, body: form },
+  );
+  return res.id;
 }
 
 const PASS_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified'];

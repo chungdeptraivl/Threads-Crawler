@@ -2,6 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import {
   emptyContent,
+  MANUAL_PAGE,
   type MediaFile,
   type Post,
   type PostContent,
@@ -15,7 +16,7 @@ import { fetchJson, sheetsAccessToken } from './google';
 
 /**
  * Data model in the crawler's spreadsheet:
- *  - POSTS    (owned by the crawler, read-only here)
+ *  - POSTS    (owned by the crawler; the admin only appends products added by hand)
  *  - CONTENT  (owned by this admin: AI analysis, edited caption, publishing state; one row per POST_ID)
  *  - SETTINGS (key/value: Threads connection)
  */
@@ -52,8 +53,9 @@ const CONTENT_HEADERS = [
   'IG_STORY',
   'HIGHLIGHTS',
   'IG_STORY_AT',
+  'DELETED_AT',
 ] as const;
-const CONTENT_LAST_COL = 'AF';
+const CONTENT_LAST_COL = 'AG';
 const PUBLISH_LOG_HEADERS = [
   'TIMESTAMP',
   'POST_ID',
@@ -156,6 +158,20 @@ function postsInstagramFormulas(sep: string): string[] {
 
 const CONTENT_EXTRA_FROM = 23; // X: columns added after the first release
 
+/** Widens a sheet's grid when a release adds more columns than it has. */
+async function ensureColumnCount(title: string, count: number): Promise<void> {
+  const meta = await call<{ sheets: { properties: { title: string; sheetId: number; gridProperties?: { columnCount?: number } } }[] }>(
+    '?fields=sheets.properties(title,sheetId,gridProperties.columnCount)',
+  );
+  const p = meta.sheets.find((x) => x.properties.title === title)?.properties;
+  const missing = count - (p?.gridProperties?.columnCount ?? count);
+  if (!p || missing <= 0) return;
+  await call(':batchUpdate', {
+    method: 'POST',
+    body: JSON.stringify({ requests: [{ appendDimension: { sheetId: p.sheetId, dimension: 'COLUMNS', length: missing } }] }),
+  });
+}
+
 async function ensureExtraColumns(): Promise<void> {
   const extraRange = `CONTENT!X1:${CONTENT_LAST_COL}1`;
   const res = await call<{ valueRanges: { values?: Row[] }[] }>(
@@ -165,6 +181,7 @@ async function ensureExtraColumns(): Promise<void> {
   const extra = CONTENT_HEADERS.slice(CONTENT_EXTRA_FROM);
   const have = res.valueRanges[1]?.values?.[0] ?? [];
   if (extra.some((h, i) => cell(have, i) !== h)) {
+    await ensureColumnCount('CONTENT', CONTENT_HEADERS.length);
     await call(`/values/${enc(extraRange)}?valueInputOption=RAW`, {
       method: 'PUT',
       body: JSON.stringify({ range: extraRange, values: [[...extra]] }),
@@ -334,6 +351,7 @@ function rowToContent(row: Row): PostContent {
     igStory: (['PROCESSING', 'PUBLISHED', 'PARTIAL', 'ERROR'].includes(cell(row, 29)) ? cell(row, 29) : '') as StoryStatus,
     highlights: jsonArray(cell(row, 30)),
     igStoryAt: cell(row, 31),
+    deletedAt: cell(row, 32),
   };
 }
 
@@ -375,6 +393,7 @@ function contentToRow(c: PostContent): string[] {
     c.igStory,
     JSON.stringify(c.highlights),
     c.igStoryAt,
+    c.deletedAt,
   ];
 }
 
@@ -398,8 +417,8 @@ function rowToPost(row: Row, content: Map<string, PostContent>): Post | null {
   };
 }
 
-/** All posts (newest first) with their admin content. Cached per request. */
-export const getPosts = cache(async (): Promise<Post[]> => {
+/** Every post (newest first) with its admin content, including the trash. Cached per request. */
+export const getAllPosts = cache(async (): Promise<Post[]> => {
   await ensureAdminSheets();
   const res = await call<{ valueRanges: { values?: Row[] }[] }>(
     `/values:batchGet?ranges=${enc('POSTS!A2:M')}&ranges=${enc(`CONTENT!A2:${CONTENT_LAST_COL}`)}`,
@@ -413,6 +432,11 @@ export const getPosts = cache(async (): Promise<Post[]> => {
   const posts = postRows.map((r) => rowToPost(r, content)).filter((p): p is Post => p !== null);
   return posts.sort((a, b) => (b.postedAt || '').localeCompare(a.postedAt || ''));
 });
+
+/** Posts that are not in the trash – what every feature (list, shop, schedule, publishing) works with. */
+export async function getPosts(): Promise<Post[]> {
+  return (await getAllPosts()).filter((p) => !p.content?.deletedAt);
+}
 
 export async function getPost(postId: string): Promise<Post | null> {
   return (await getPosts()).find((p) => p.postId === postId) ?? null;
@@ -476,6 +500,61 @@ export async function saveHighlights(map: Map<string, string[]>): Promise<number
     });
   }
   return map.size;
+}
+
+/**
+ * Moves posts to the trash (`deletedAt` set) or restores them (''). The POSTS row is kept on
+ * purpose: it is how the crawler knows the post already, so a deleted product never comes back.
+ */
+export async function setDeleted(postIds: string[], deletedAt: string): Promise<void> {
+  if (postIds.length === 0) return;
+  await ensureAdminSheets();
+  const res = await call<{ values?: Row[] }>(`/values/${enc('CONTENT!A2:A')}`);
+  const rows = (res.values ?? []).map((r) => cell(r, 0));
+  const data: { range: string; values: string[][] }[] = [];
+  const appends: string[][] = [];
+  for (const postId of postIds) {
+    const i = rows.indexOf(postId);
+    if (i >= 0) data.push({ range: `CONTENT!${CONTENT_LAST_COL}${i + 2}`, values: [[deletedAt]] });
+    else if (deletedAt) appends.push(contentToRow({ ...emptyContent(postId), deletedAt }));
+  }
+  if (data.length > 0) {
+    await call('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
+  }
+  if (appends.length > 0) {
+    await call(`/values/${enc('CONTENT!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+      method: 'POST',
+      body: JSON.stringify({ values: appends }),
+    });
+  }
+}
+
+/** Appends a product added by hand to POSTS (columns A:M, same layout as the crawler) and returns its id. */
+export async function appendManualPost(caption: string, driveIds: string[]): Promise<string> {
+  await ensureAdminSheets();
+  const postId = `m${Date.now()}${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
+  const now = new Date().toISOString();
+  const driveUrls = driveIds.map((id) => `https://drive.google.com/file/d/${id}/view`);
+  const row = [
+    postId,
+    MANUAL_PAGE,
+    MANUAL_PAGE,
+    '',
+    limit(caption),
+    driveIds.length > 0 ? 'IMAGE' : 'TEXT',
+    driveIds.length,
+    '[]',
+    JSON.stringify(driveUrls),
+    now,
+    now,
+    'COMPLETE',
+    '',
+  ];
+  await call(`/values/${enc('POSTS!A:M')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+    method: 'POST',
+    body: JSON.stringify({ values: [row] }),
+  });
+  return postId;
 }
 
 // ---------- SETTINGS ----------
