@@ -2,12 +2,16 @@ import { google, type sheets_v4 } from 'googleapis';
 import {
   CONFIG_HEADERS,
   LOGS_HEADERS,
+  METRICS,
+  METRICS_HEADERS,
   POSTS_HEADERS,
   SHEETS_MAX_CELL_CHARS,
   SHEET_NAMES,
 } from '../config/constants.js';
 import type { CrawlStatus, MediaType, PostRecord, StoredPost } from '../models/post.model.js';
 import type { PageConfig, PageStatus } from '../models/page.model.js';
+import type { MetricSnapshot, MetricTarget } from '../models/metrics.model.js';
+import type { MetricsStore } from '../crawler/metrics-collector.js';
 import { isTransientError, retry } from '../utils/retry.js';
 import { errorMessage, logger } from '../utils/logger.js';
 import { normalizePageUrl, normalizePostUrl } from '../utils/url-normalizer.js';
@@ -143,6 +147,37 @@ export function rowToPageConfig(row: unknown[], rowNumber: number): PageConfig |
   };
 }
 
+export function metricToRow(m: MetricSnapshot): Cell[] {
+  return [
+    m.capturedAt,
+    m.platform,
+    m.kind,
+    m.postId,
+    m.pageUsername,
+    m.views ?? '',
+    m.likes ?? '',
+    m.replies ?? '',
+    m.reposts ?? '',
+    m.quotes ?? '',
+    m.shares ?? '',
+    m.followers ?? '',
+  ];
+}
+
+/** CONTENT rows (first row = headers) → posts published on the owner's Threads account. */
+export function ownPostTargets(rows: unknown[][]): MetricTarget[] {
+  const header = (rows[0] ?? []).map((h) => String(h));
+  const at = (row: unknown[], name: string): string => (header.includes(name) ? cellString(row, header.indexOf(name)).trim() : '');
+  const out: MetricTarget[] = [];
+  for (const row of rows.slice(1)) {
+    const url = at(row, 'THREADS_PERMALINK');
+    const username = /\/@([^/]+)\/post\//.exec(url)?.[1];
+    if (at(row, 'PUBLISH_STATUS') !== 'PUBLISHED' || !username) continue;
+    out.push({ kind: 'OWN_POST', postId: at(row, 'POST_ID'), pageUsername: username, url, postedAt: at(row, 'PUBLISHED_AT') });
+  }
+  return out;
+}
+
 /** Identity of a POSTS row, used to verify we are about to overwrite the right row. */
 export function recordIdentity(r: Pick<PostRecord, 'postId' | 'postUrl'>): string {
   return r.postId ? `id:${r.postId}` : `url:${normalizePostUrl(r.postUrl) ?? r.postUrl}`;
@@ -173,7 +208,7 @@ const POSTS_LAST_COL = columnLetter(POSTS_HEADERS.length);
 const CONFIG_LAST_COL = columnLetter(CONFIG_HEADERS.length);
 const LOGS_LAST_COL = columnLetter(LOGS_HEADERS.length);
 
-export class GoogleSheetsService implements PostStore, PageStore, RunLogStore {
+export class GoogleSheetsService implements PostStore, PageStore, RunLogStore, MetricsStore {
   private readonly api: sheets_v4.Sheets;
 
   constructor(
@@ -206,6 +241,7 @@ export class GoogleSheetsService implements PostStore, PageStore, RunLogStore {
       [SHEET_NAMES.posts, POSTS_HEADERS],
       [SHEET_NAMES.config, CONFIG_HEADERS],
       [SHEET_NAMES.logs, LOGS_HEADERS],
+      [SHEET_NAMES.metrics, METRICS_HEADERS],
     ];
     const missing = wanted.filter(([name]) => !existing.has(name));
     if (missing.length > 0) {
@@ -400,6 +436,56 @@ export class GoogleSheetsService implements PostStore, PageStore, RunLogStore {
         range: `${SHEET_NAMES.config}!D${page.rowNumber}:F${page.rowNumber}`,
         valueInputOption: 'RAW',
         requestBody: { values: [[patch.lastCrawledAt, patch.totalPosts, truncateCell(patch.lastCrawlStatus)]] },
+      }),
+    );
+  }
+
+  // ---------------- METRICS ----------------
+
+  async loadRecentMetrics(): Promise<Pick<MetricSnapshot, 'capturedAt' | 'platform' | 'kind' | 'postId'>[]> {
+    // The sheet grows forever, so only its end is read.
+    const column = await this.call('count metrics', () =>
+      this.api.spreadsheets.values.get({
+        spreadsheetId: this.spreadsheetId,
+        range: `${SHEET_NAMES.metrics}!A2:A`,
+        majorDimension: 'COLUMNS',
+      }),
+    );
+    const count = column.data.values?.[0]?.length ?? 0;
+    if (count === 0) return [];
+    const from = Math.max(2, count + 2 - METRICS.recentRows);
+    const res = await this.call('read metrics', () =>
+      this.api.spreadsheets.values.get({ spreadsheetId: this.spreadsheetId, range: `${SHEET_NAMES.metrics}!A${from}:D` }),
+    );
+    return (res.data.values ?? []).map((row) => ({
+      capturedAt: cellString(row, 0),
+      platform: cellString(row, 1) as MetricSnapshot['platform'],
+      kind: cellString(row, 2) as MetricSnapshot['kind'],
+      postId: cellString(row, 3),
+    }));
+  }
+
+  /** Published posts from the admin's CONTENT sheet (columns found by header name; none if there is no admin). */
+  async loadOwnPosts(): Promise<MetricTarget[]> {
+    const meta = await this.call('list sheets', () =>
+      this.api.spreadsheets.get({ spreadsheetId: this.spreadsheetId, fields: 'sheets.properties.title' }),
+    );
+    if (!(meta.data.sheets ?? []).some((s) => s.properties?.title === 'CONTENT')) return [];
+    const res = await this.call('read own posts', () =>
+      this.api.spreadsheets.values.get({ spreadsheetId: this.spreadsheetId, range: 'CONTENT!A1:AZ' }),
+    );
+    return ownPostTargets(res.data.values ?? []);
+  }
+
+  async appendMetrics(rows: MetricSnapshot[]): Promise<void> {
+    if (rows.length === 0) return;
+    await this.call('append metrics', () =>
+      this.api.spreadsheets.values.append({
+        spreadsheetId: this.spreadsheetId,
+        range: `${SHEET_NAMES.metrics}!A:${columnLetter(METRICS_HEADERS.length)}`,
+        valueInputOption: 'RAW',
+        insertDataOption: 'INSERT_ROWS',
+        requestBody: { values: rows.map(metricToRow) },
       }),
     );
   }

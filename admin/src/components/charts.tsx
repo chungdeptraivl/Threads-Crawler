@@ -36,6 +36,9 @@ function niceMax(v: number): number {
   return 10 * pow;
 }
 
+/** 2100 → "2,1K": axis labels must fit the narrow left margin. */
+const axis = (t: number): string => (t >= 1000 ? `${(t / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}K` : String(t));
+
 function ticks(max: number): number[] {
   const step = max <= 4 ? 1 : max / 4;
   const out: number[] = [];
@@ -133,7 +136,7 @@ export function ColumnChart({ labels, fullLabels, series, target, height = 220, 
             <g key={t}>
               <line x1={pad.left} x2={width - pad.right} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} />
               <text x={pad.left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill={AXIS_TEXT}>
-                {t}
+                {axis(t)}
               </text>
             </g>
           ))}
@@ -245,8 +248,87 @@ export function ColumnChart({ labels, fullLabels, series, target, height = 220, 
   );
 }
 
+/** One measure of one thing over time: x is real time, so uneven gaps between measurements stay visible. */
+export function ProgressChart({ points, name, height = 180 }: { points: { t: string; value: number }[]; name: string; height?: number }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const color = SERIES_COLORS[0] as string;
+  const max = niceMax(Math.max(1, ...points.map((p) => p.value)));
+  const pad = { top: 12, right: 12, bottom: 24, left: 36 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+  const times = points.map((p) => Date.parse(p.t));
+  const [t0, t1] = [times[0] ?? 0, times.at(-1) ?? 1];
+  const x = (t: number) => pad.left + ((t - t0) / Math.max(1, t1 - t0)) * plotW;
+  const y = (v: number) => pad.top + plotH - (v / max) * plotH;
+  const label = (t: string) =>
+    new Date(t).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const pick = (clientX: number, box: DOMRect) => {
+    const px = clientX - box.left;
+    let best = 0;
+    times.forEach((t, i) => {
+      if (Math.abs(x(t) - px) < Math.abs(x(times[best] as number) - px)) best = i;
+    });
+    setHover(best);
+  };
+  const active = hover === null ? undefined : points[hover];
+  const last = points.at(-1);
+  return (
+    <div>
+      <div ref={ref} className="relative">
+        <svg
+          width={width}
+          height={height}
+          role="img"
+          aria-label={name}
+          onPointerMove={(e) => pick(e.clientX, e.currentTarget.getBoundingClientRect())}
+          onPointerDown={(e) => pick(e.clientX, e.currentTarget.getBoundingClientRect())}
+          onPointerLeave={() => setHover(null)}
+        >
+          {ticks(max).map((t) => (
+            <g key={t}>
+              <line x1={pad.left} x2={width - pad.right} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} />
+              <text x={pad.left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill={AXIS_TEXT}>
+                {axis(t)}
+              </text>
+            </g>
+          ))}
+          <text x={pad.left} y={height - 6} fontSize={11} fill={AXIS_TEXT}>
+            {points[0] && label(points[0].t)}
+          </text>
+          <text x={width - pad.right} y={height - 6} textAnchor="end" fontSize={11} fill={AXIS_TEXT}>
+            {last && label(last.t)}
+          </text>
+          {active && <line x1={x(Date.parse(active.t))} x2={x(Date.parse(active.t))} y1={pad.top} y2={pad.top + plotH} stroke={AXIS_TEXT} strokeWidth={1} />}
+          <polyline
+            points={points.map((p) => `${x(Date.parse(p.t))},${y(p.value)}`).join(' ')}
+            fill="none"
+            stroke={color}
+            strokeWidth={2}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          {(active ?? last) && (
+            <circle cx={x(Date.parse((active ?? last)!.t))} cy={y((active ?? last)!.value)} r={4.5} fill={color} stroke="#fff" strokeWidth={2} />
+          )}
+        </svg>
+        {active && (
+          <div
+            className="pointer-events-none absolute top-0 z-10 w-36 rounded-lg border border-line bg-white px-3 py-2 text-xs shadow-lift"
+            style={{ left: Math.min(width - 150, Math.max(0, x(Date.parse(active.t)) + (x(Date.parse(active.t)) > width / 2 ? -156 : 12))) }}
+          >
+            <div className="font-semibold tabular-nums">{active.value.toLocaleString('vi-VN')} {name.toLowerCase()}</div>
+            <div className="text-ink-soft">{label(active.t)}</div>
+          </div>
+        )}
+      </div>
+      <TableView head={['Thời điểm', name]} rows={[...points].reverse().map((p) => [label(p.t), p.value.toLocaleString('vi-VN')])} />
+    </div>
+  );
+}
+
 /** Horizontal stacked bars (one row per category) with the total at the tip. */
-export function BarList({ rows, series }: { rows: { label: string; values: number[] }[]; series: { name: string; color: string }[] }) {
+export function BarList({ rows, series, wideLabels = false }: { wideLabels?: boolean; rows: { label: string; values: number[] }[]; series: { name: string; color: string }[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...rows.map((r) => r.values.reduce((a, b) => a + b, 0)));
   return (
@@ -258,7 +340,7 @@ export function BarList({ rows, series }: { rows: { label: string; values: numbe
           return (
             <div
               key={r.label}
-              className="relative grid grid-cols-[5.5rem_1fr] sm:grid-cols-[7.5rem_1fr] items-center gap-3 text-sm"
+              className={`relative grid items-center gap-3 text-sm ${wideLabels ? 'grid-cols-[9.5rem_1fr]' : 'grid-cols-[5.5rem_1fr] sm:grid-cols-[7.5rem_1fr]'}`}
               onMouseEnter={() => setHover(i)}
               onMouseLeave={() => setHover(null)}
             >

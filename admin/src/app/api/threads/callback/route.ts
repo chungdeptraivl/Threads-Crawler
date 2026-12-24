@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     return back(`error=${encodeURIComponent('Phiên kết nối không hợp lệ, hãy thử lại.')}`);
   }
   try {
-    const { username } = await connectWithCode(code, `${origin}/api/threads/callback`);
+    const { username } = await connectWithCode(code, `${origin}/api/threads/callback`, expected.startsWith('i.'));
     return back(`connected=${encodeURIComponent(username)}`);
   } catch (err) {
     return back(`error=${encodeURIComponent((err as Error).message)}`);

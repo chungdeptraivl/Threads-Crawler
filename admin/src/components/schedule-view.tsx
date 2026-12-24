@@ -125,7 +125,7 @@ export function ScheduleView({ posts: initialPosts, config, done, threadsUser }:
             Mỗi ngày đăng {validSlots.length} bài theo khung giờ, ưu tiên đồ hợp ngày lễ sắp tới, rồi tới bài có giờ AI gợi ý khớp khung · giờ Việt Nam
           </p>
         </div>
-        <Link href="/stats" className="text-sm font-medium text-brand-700 hover:underline max-md:hidden">
+        <Link href="/stats?tab=tan-suat" className="text-sm font-medium text-brand-700 hover:underline max-md:hidden">
           Xem thống kê tần suất →
         </Link>
       </div>

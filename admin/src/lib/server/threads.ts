@@ -9,6 +9,11 @@ const GRAPH = 'https://graph.threads.net';
 const API = `${GRAPH}/v1.0`;
 const AUTHORIZE_URL = 'https://threads.net/oauth/authorize';
 export const THREADS_SCOPES = ['threads_basic', 'threads_content_publish'];
+/**
+ * Needed for profile views only. Asked for separately: Threads refuses the whole login when the Meta app
+ * does not have this permission added, and publishing must keep working without it.
+ */
+const INSIGHTS_SCOPE = 'threads_manage_insights';
 
 const KEY = {
   token: 'THREADS_ACCESS_TOKEN',
@@ -16,6 +21,7 @@ const KEY = {
   username: 'THREADS_USERNAME',
   expiresAt: 'THREADS_TOKEN_EXPIRES_AT',
   issuedAt: 'THREADS_TOKEN_ISSUED_AT',
+  insights: 'THREADS_INSIGHTS',
 } as const;
 
 function app(): { appId: string; appSecret: string } {
@@ -24,11 +30,15 @@ function app(): { appId: string; appSecret: string } {
   return t;
 }
 
-export function authorizeUrl(redirectUri: string, state: string): string {
+export async function hasInsights(): Promise<boolean> {
+  return (await getSettings())[KEY.insights] === '1';
+}
+
+export function authorizeUrl(redirectUri: string, state: string, insights: boolean): string {
   const params = new URLSearchParams({
     client_id: app().appId,
     redirect_uri: redirectUri,
-    scope: THREADS_SCOPES.join(','),
+    scope: [...THREADS_SCOPES, ...(insights ? [INSIGHTS_SCOPE] : [])].join(','),
     response_type: 'code',
     state,
   });
@@ -44,7 +54,7 @@ async function post<T>(url: string, params: Record<string, string>): Promise<T> 
 }
 
 /** Completes OAuth: code → short-lived token → long-lived (60 days) token, stored in SETTINGS. */
-export async function connectWithCode(code: string, redirectUri: string): Promise<{ username: string }> {
+export async function connectWithCode(code: string, redirectUri: string, insights: boolean): Promise<{ username: string }> {
   const { appId, appSecret } = app();
   // user_id is a large number; read the token from JSON (safe) and the id separately via /me.
   const short = await post<{ access_token: string }>(`${GRAPH}/oauth/access_token`, {
@@ -71,6 +81,7 @@ export async function connectWithCode(code: string, redirectUri: string): Promis
     [KEY.username]: me.username,
     [KEY.issuedAt]: new Date(now).toISOString(),
     [KEY.expiresAt]: new Date(now + long.expires_in * 1000).toISOString(),
+    [KEY.insights]: insights ? '1' : '',
   });
   return { username: me.username };
 }

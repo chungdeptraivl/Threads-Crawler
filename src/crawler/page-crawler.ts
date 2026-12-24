@@ -1,11 +1,13 @@
 import type { BrowserContext, Page, Response } from 'playwright';
-import { BROWSER_DEFAULTS, THREADS_PAGE_MARKERS } from '../config/constants.js';
+import { BROWSER_DEFAULTS, THREADS, THREADS_PAGE_MARKERS } from '../config/constants.js';
 import type { ExtractedPost } from '../models/post.model.js';
 import type { PageCrawlStatus } from '../models/page.model.js';
 import { errorMessage, logger } from '../utils/logger.js';
 import { isTransientError, retry, sleep } from '../utils/retry.js';
 import { extractPostCode } from '../utils/url-normalizer.js';
 import { extractHasNextPage, extractPostsFromDocuments, parsePayload } from './post-extractor.js';
+import { extractFollowers, extractPostMetrics, parseViews } from './metrics-extractor.js';
+import type { PostMetrics } from '../models/metrics.model.js';
 import type { BrowserManager } from './browser.js';
 
 export interface ProfileCrawlOptions {
@@ -79,11 +81,11 @@ class PostCollector {
   }
 }
 
-async function readEmbeddedDocuments(page: Page): Promise<unknown[]> {
+async function readEmbeddedDocuments(page: Page, contains: string = THREADS_PAGE_MARKERS.postPayloadMarker): Promise<unknown[]> {
   const texts = await page.$$eval(
     THREADS_PAGE_MARKERS.embeddedJsonSelector,
     (els, marker) => els.map((e) => e.textContent ?? '').filter((t) => t.includes(marker)),
-    THREADS_PAGE_MARKERS.postPayloadMarker,
+    contains,
   );
   return texts.flatMap((t) => parsePayload(t));
 }
@@ -270,6 +272,46 @@ export class PageCrawler {
         : { status: 'NOT_FOUND', post: null, message: 'Post not found (deleted, or no longer public)' };
     } catch (err) {
       return { status: 'ERROR', post: null, message: errorMessage(err) };
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+  }
+
+  /** Reads the public counters of a post: likes, replies, reposts… from its data, views from the page text. */
+  async fetchPostMetrics(
+    postUrl: string,
+    navTimeoutMs: number,
+  ): Promise<{ status: PostFetchResult['status']; metrics: PostMetrics | null; message: string }> {
+    const code = extractPostCode(postUrl);
+    if (!code) return { status: 'ERROR', metrics: null, message: `Invalid post URL: ${postUrl}` };
+    const context = await this.browser.newContext();
+    try {
+      const page = await this.open(context, navTimeoutMs);
+      await this.navigate(page, postUrl, navTimeoutMs);
+      if (isLoginUrl(page.url())) return { status: 'LOGIN_REQUIRED', metrics: null, message: 'Threads redirected to login' };
+      const metrics = extractPostMetrics(await readEmbeddedDocuments(page), code);
+      if (!metrics) return { status: 'NOT_FOUND', metrics: null, message: 'Post not found (deleted, or no longer public)' };
+      const views = await page
+        .getByText(THREADS_PAGE_MARKERS.viewsText)
+        .first()
+        .innerText({ timeout: 3_000 })
+        .catch(() => '');
+      return { status: 'OK', metrics: { ...metrics, views: parseViews(views) }, message: '' };
+    } catch (err) {
+      return { status: 'ERROR', metrics: null, message: errorMessage(err) };
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+  }
+
+  /** Follower count of a public profile, or null when the profile is not public. */
+  async fetchFollowers(username: string, navTimeoutMs: number): Promise<number | null> {
+    const context = await this.browser.newContext();
+    try {
+      const page = await this.open(context, navTimeoutMs);
+      await this.navigate(page, `${THREADS.canonicalOrigin}/@${username}`, navTimeoutMs);
+      if (isLoginUrl(page.url())) return null;
+      return extractFollowers(await readEmbeddedDocuments(page, '"follower_count"'), username);
     } finally {
       await context.close().catch(() => undefined);
     }

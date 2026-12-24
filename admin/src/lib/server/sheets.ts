@@ -11,6 +11,7 @@ import {
   type QueueFlag,
   type StoryStatus,
 } from '../types';
+import type { MetricKind, Platform, Snapshot } from '../metrics';
 import { env } from './env';
 import { fetchJson, sheetsAccessToken } from './google';
 
@@ -19,6 +20,7 @@ import { fetchJson, sheetsAccessToken } from './google';
  *  - POSTS    (owned by the crawler; the admin only appends products added by hand)
  *  - CONTENT  (owned by this admin: AI analysis, edited caption, publishing state; one row per POST_ID)
  *  - SETTINGS (key/value: Threads connection)
+ *  - METRICS  (append-only statistics: Threads rows from the crawler, Instagram rows from this admin)
  */
 const CONTENT_HEADERS = [
   'POST_ID',
@@ -67,6 +69,23 @@ const PUBLISH_LOG_HEADERS = [
   'CATEGORY',
   'MESSAGE',
 ] as const;
+/** Same columns as METRICS_HEADERS in the crawler (src/config/constants.ts). */
+const METRICS_HEADERS = [
+  'CAPTURED_AT',
+  'PLATFORM',
+  'KIND',
+  'POST_ID',
+  'PAGE_USERNAME',
+  'VIEWS',
+  'LIKES',
+  'REPLIES',
+  'REPOSTS',
+  'QUOTES',
+  'SHARES',
+  'FOLLOWERS',
+] as const;
+/** METRICS grows forever; its last rows cover well over a month. */
+const METRICS_READ_ROWS = 15_000;
 const SETTINGS_HEADERS = ['KEY', 'VALUE', 'UPDATED_AT'] as const;
 const CELL_LIMIT = 49_000;
 
@@ -98,6 +117,7 @@ function ensureAdminSheets(): Promise<void> {
       ['CONTENT', CONTENT_HEADERS],
       ['SETTINGS', SETTINGS_HEADERS],
       ['PUBLISH_LOG', PUBLISH_LOG_HEADERS],
+      ['METRICS', METRICS_HEADERS],
     ];
     const missing = wanted.filter(([t]) => !titles.has(t));
     if (missing.length > 0) await createSheets(missing);
@@ -628,6 +648,61 @@ export async function readPublishLog(): Promise<PublishLogEntry[]> {
       message: cell(r, 8),
     }))
     .filter((e) => e.timestamp && e.postId);
+}
+
+// ---------- METRICS ----------
+
+export async function readMetrics(): Promise<Snapshot[]> {
+  await ensureAdminSheets();
+  const col = await call<{ values?: Row[] }>(`/values/${enc('METRICS!A2:A')}?majorDimension=COLUMNS`);
+  const count = col.values?.[0]?.length ?? 0;
+  if (count === 0) return [];
+  const res = await call<{ values?: Row[] }>(
+    `/values/${enc(`METRICS!A${Math.max(2, count + 2 - METRICS_READ_ROWS)}:L`)}?valueRenderOption=UNFORMATTED_VALUE`,
+  );
+  const num = (r: Row, i: number): number | null => (cell(r, i) === '' || !Number.isFinite(Number(cell(r, i))) ? null : Number(cell(r, i)));
+  return (res.values ?? [])
+    .filter((r) => !Number.isNaN(Date.parse(cell(r, 0))))
+    .map((r) => ({
+      capturedAt: cell(r, 0),
+      platform: cell(r, 1) as Platform,
+      kind: cell(r, 2) as MetricKind,
+      postId: cell(r, 3),
+      pageUsername: cell(r, 4),
+      views: num(r, 5),
+      likes: num(r, 6),
+      replies: num(r, 7),
+      reposts: num(r, 8),
+      quotes: num(r, 9),
+      shares: num(r, 10),
+      followers: num(r, 11),
+    }));
+}
+
+export async function appendMetrics(rows: Snapshot[]): Promise<void> {
+  if (rows.length === 0) return;
+  await ensureAdminSheets();
+  await call(`/values/${enc('METRICS!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+    method: 'POST',
+    body: JSON.stringify({
+      values: rows.map((m) => [
+        m.capturedAt,
+        m.platform,
+        m.kind,
+        m.postId,
+        m.pageUsername,
+        ...[m.views, m.likes, m.replies, m.reposts, m.quotes, m.shares, m.followers].map((v) => v ?? ''),
+      ]),
+    }),
+  });
+}
+
+/** Shops in CONFIG whose last crawl was refused by Threads (page private, renamed or deleted). */
+export async function readBlockedShops(): Promise<string[]> {
+  const res = await call<{ values?: Row[] }>(`/values/${enc('CONFIG!A2:F')}`);
+  return (res.values ?? [])
+    .filter((r) => cell(r, 2).trim().toUpperCase() !== 'INACTIVE' && cell(r, 5).startsWith('LOGIN_REQUIRED'))
+    .map((r) => cell(r, 1));
 }
 
 /** When PUBLISH_LOG is first created, record posts that were already published from the admin. */

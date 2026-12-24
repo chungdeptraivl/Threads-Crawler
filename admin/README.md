@@ -87,3 +87,11 @@ Giới hạn của Threads: caption ≤ 500 ký tự, tối đa 20 ảnh/video, 
 - Tự động đăng ưu tiên sản phẩm hợp lễ trong 10 ngày trước lễ và đúng ngày lễ. Sản phẩm dành cho lễ còn cách 11-45 ngày được để lại sau cùng.
 - Sản phẩm hợp lễ nào là theo nhóm Tin nổi bật (AI phân loại, sửa được ở trang sản phẩm).
 - Xem trước theme ngày khác trên máy: chạy với biến môi trường `SHOP_TODAY=2027-02-02`. Không đặt biến này trên Vercel.
+
+## Thống kê tương tác
+
+- Sau mỗi lần cào (2 tiếng), crawler mở từng trang bài công khai trên Threads và ghi lượt xem, thích, bình luận, đăng lại, trích dẫn, chia sẻ vào tab `METRICS` (chỉ thêm dòng, không sửa). Bài dưới 3 ngày đo mỗi lần, dưới 30 ngày đo mỗi ngày, cũ hơn đo mỗi tuần.
+- Bài của bạn trên Instagram được đo bởi `/api/cron/metrics` (workflow cào gọi sau khi xong).
+- Gợi ý cho từng bài và cả trang tính bằng quy tắc trong `src/lib/metrics.ts`, không dùng AI.
+- Lượt vào trang cá nhân cần quyền `threads_manage_insights`: Meta Developers → app → Use cases → Access the Threads API → thêm quyền này, rồi vào Thống kê → **Cấp quyền thống kê**. Threads không cho xem lượt vào trang của người khác.
+- Lượt xem bài trên Instagram cần quyền `instagram_manage_insights` trong cấu hình Facebook Login for Business, rồi kết nối lại Instagram.

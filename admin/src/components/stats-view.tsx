@@ -38,14 +38,10 @@ export function StatsView({ data }: { data: StatsData }) {
   const weekTarget = data.perDay * 7;
   return (
     <div className="space-y-4 md:space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Thống kê tần suất</h1>
-          <p className="mt-1 text-sm text-ink-soft">30 ngày gần nhất · giờ Việt Nam</p>
-        </div>
+      <div className="flex justify-end max-md:hidden">
         <Link
           href="/schedule"
-          className="hidden h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-canvas md:inline-flex"
+          className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-canvas"
         >
           <CalendarClock className="size-4" /> Lịch đăng {data.enabled ? '· đang bật' : '· đang tắt'}
         </Link>

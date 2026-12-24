@@ -31,6 +31,8 @@ export const THREADS_PAGE_MARKERS = {
   dialogSelector: '[role="dialog"]',
   /** Inline prompt at the end of a public feed when more posts need login (browser locale is en-US). */
   loginToSeeMoreText: /log in to see more/i,
+  /** The view counter of a post page, e.g. "2.1K views" (browser locale is en-US). */
+  viewsText: /^\s*[\d.,]+\s*[KMB]?\s+views?\s*$/i,
   /** Links to individual posts – used only for structure-change detection. */
   postLinkSelector: 'a[href*="/post/"]',
 } as const;
@@ -47,6 +49,7 @@ export const SHEET_NAMES = {
   posts: 'POSTS',
   config: 'CONFIG',
   logs: 'LOGS',
+  metrics: 'METRICS',
 } as const;
 
 export const POSTS_HEADERS = [
@@ -85,6 +88,29 @@ export const LOGS_HEADERS = [
   'ERRORS',
   'EXECUTION_STATUS',
 ] as const;
+
+export const METRICS_HEADERS = [
+  'CAPTURED_AT',
+  'PLATFORM',
+  'KIND',
+  'POST_ID',
+  'PAGE_USERNAME',
+  'VIEWS',
+  'LIKES',
+  'REPLIES',
+  'REPOSTS',
+  'QUOTES',
+  'SHARES',
+  'FOLLOWERS',
+] as const;
+
+export const METRICS = {
+  /** Posts measured per run (about 5 seconds each, a few at a time). */
+  maxPostsPerRun: 60,
+  concurrency: 3,
+  /** How many of the latest rows are read to know when each post was last measured. */
+  recentRows: 6_000,
+} as const;
 
 /** Google Sheets hard limit is 50,000 characters per cell. Keep a margin. */
 export const SHEETS_MAX_CELL_CHARS = 49_000;

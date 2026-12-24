@@ -84,6 +84,16 @@ jobs:
           mkdir -p logs
           node dist/index.js 2>&1 | tee logs/crawler.log
 
+      - name: Record Instagram statistics
+        if: ${{ !cancelled() }}
+        env:
+          ADMIN_URL: ${{ secrets.ADMIN_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -sS --fail-with-body -X POST "$ADMIN_URL/api/cron/metrics" \
+            -H "Authorization: Bearer $CRON_SECRET" --max-time 60 \
+            || echo "::warning::Instagram statistics were not recorded"
+
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4

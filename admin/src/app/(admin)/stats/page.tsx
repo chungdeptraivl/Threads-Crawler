@@ -1,6 +1,10 @@
+import Link from 'next/link';
+import { EngagementView, type EngagementData } from '@/components/engagement-view';
 import { StatsView, type StatsData } from '@/components/stats-view';
+import { buildEngagement, type PostInfo } from '@/lib/metrics';
 import { getScheduleConfig } from '@/lib/server/autopost';
-import { getAllPosts, readPublishLog } from '@/lib/server/sheets';
+import { threadsProfileViews } from '@/lib/server/metrics';
+import { getAllPosts, readBlockedShops, readMetrics, readPublishLog } from '@/lib/server/sheets';
 import { addDays, sortQueue, TIME_ZONE, vnNow } from '@/lib/schedule';
 
 const DAYS = 30;
@@ -18,7 +22,73 @@ function vnHour(iso: string): number | null {
   return Number(new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', hourCycle: 'h23' }).format(d));
 }
 
-export default async function StatsPage() {
+export default async function StatsPage({ searchParams }: PageProps<'/stats'>) {
+  const frequency = (await searchParams).tab === 'tan-suat';
+  const tab = (href: string, label: string, active: boolean) => (
+    <Link
+      href={href}
+      aria-current={active ? 'page' : undefined}
+      className={`grid h-10 flex-1 place-items-center rounded-lg px-4 text-sm font-medium sm:flex-none ${active ? 'bg-surface text-ink shadow-card' : 'text-ink-soft hover:text-ink'}`}
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Thống kê</h1>
+          <p className="mt-1 text-sm text-ink-soft">
+            {frequency ? '30 ngày gần nhất · giờ Việt Nam' : 'Bài của bạn và shop nguồn trên Threads · đo lại sau mỗi lần cào'}
+          </p>
+        </div>
+        <nav aria-label="Loại thống kê" className="flex w-full rounded-xl bg-black/5 p-1 sm:w-auto">
+          {tab('/stats', 'Tương tác', !frequency)}
+          {tab('/stats?tab=tan-suat', 'Tần suất đăng', frequency)}
+        </nav>
+      </div>
+      {frequency ? <Frequency /> : <EngagementTab />}
+    </div>
+  );
+}
+
+async function EngagementTab() {
+  const [allPosts, snapshots, profile, blocked, { config }] = await Promise.all([
+    getAllPosts(),
+    readMetrics(),
+    threadsProfileViews(DAYS),
+    readBlockedShops(),
+    getScheduleConfig(),
+  ]);
+  const queued = new Set(sortQueue(allPosts.filter((p) => !p.content?.deletedAt), config.order).map((p) => p.postId));
+  const infos: PostInfo[] = allPosts.flatMap((p) => {
+    const c = p.content;
+    const published = c?.publishStatus === 'PUBLISHED';
+    const base = {
+      postId: p.postId,
+      title: c?.productName || p.caption.split('\n')[0]?.slice(0, 80) || p.postId,
+      category: c?.category ?? '',
+      thumbId: p.media.find((m) => m.kind === 'image' && m.driveId)?.driveId ?? null,
+      published,
+      queued: queued.has(p.postId),
+    };
+    const own = /\/@([^/]+)\/post\//.exec(c?.threadsPermalink ?? '')?.[1];
+    return [
+      { ...base, kind: 'SHOP_POST' as const, pageUsername: p.pageUsername, postedAt: p.postedAt, url: p.postUrl },
+      ...(published && c && own ? [{ ...base, kind: 'OWN_POST' as const, pageUsername: own, postedAt: c.publishedAt, url: c.threadsPermalink }] : []),
+    ];
+  });
+  const today = vnNow().date;
+  const days = Array.from({ length: 14 }, (_, i) => addDays(today, i - 13));
+  const data: EngagementData = {
+    ...buildEngagement(infos, snapshots, days, Date.now()),
+    profile,
+    blocked: blocked.map((username) => ({ username, queued: allPosts.filter((p) => p.pageUsername === username && queued.has(p.postId)).length })),
+  };
+  return <EngagementView data={data} />;
+}
+
+async function Frequency() {
   // Deleted products still appear by name in the publishing history.
   const [allPosts, log, { config }] = await Promise.all([getAllPosts(), readPublishLog(), getScheduleConfig()]);
   const posts = allPosts.filter((p) => !p.content?.deletedAt);

@@ -1,7 +1,9 @@
 import { loadConfig, type AppConfig } from './config/env.js';
 import { BrowserManager } from './crawler/browser.js';
 import { CrawlerManager, type MediaStorer } from './crawler/crawler-manager.js';
+import { collectMetrics } from './crawler/metrics-collector.js';
 import { PageCrawler } from './crawler/page-crawler.js';
+import { METRICS } from './config/constants.js';
 import { createDriveAuth, createSheetsAuth, explainGoogleError } from './services/google-auth.js';
 import { GoogleDriveService } from './services/google-drive.service.js';
 import { GoogleSheetsService } from './services/google-sheets.service.js';
@@ -68,12 +70,13 @@ async function main(): Promise<number> {
     );
     await browser.start();
 
+    const crawler = new PageCrawler(browser);
     const manager = new CrawlerManager(
       {
         ...config.crawler,
         driveEnabled: Boolean(media),
       },
-      { crawler: new PageCrawler(browser), posts: sheets, pages: sheets, logs: sheets, ...(media ? { media } : {}) },
+      { crawler, posts: sheets, pages: sheets, logs: sheets, ...(media ? { media } : {}) },
     );
     const result = await manager.run(config.threads.seedPages);
 
@@ -84,6 +87,20 @@ async function main(): Promise<number> {
       );
     }
     if (result.pages.length === 0) logger.warn('No ACTIVE pages. Add rows to the CONFIG sheet or set THREADS_PAGES.');
+
+    // Statistics are a bonus: whatever happens here never fails the crawl.
+    try {
+      const shops = result.pages.filter((p) => p.status !== 'LOGIN_REQUIRED').map((p) => p.username);
+      const m = await collectMetrics(crawler, sheets, await sheets.loadPosts(), shops, {
+        navTimeoutMs: config.crawler.navTimeoutMs,
+        concurrency: METRICS.concurrency,
+        limit: METRICS.maxPostsPerRun,
+      });
+      logger.info(m, 'Post statistics saved to METRICS');
+    } catch (err) {
+      logger.error({ err: errorMessage(err) }, 'Could not collect post statistics');
+    }
+
     const failed = result.pages.filter((p) => !['SUCCESS', 'LOGIN_WALL', 'NO_POSTS'].includes(p.status));
     return failed.length > 0 ? EXIT.PAGE_FAILURES : EXIT.OK;
   } catch (err) {
